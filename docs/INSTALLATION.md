@@ -90,14 +90,19 @@ permission and literal full scope. That trusted opt-in is confined to the init
 service; integration keys remain WRITE with `allowedScopes: []` (public articles
 only). It is not a migration or blanket wildcard backfill.
 
-Reusing an existing key preserves its permissions, scopes, revocation and
-principal binding. A revoked key is not reactivated. If a reused credential is
-not an unbound full-scope ADMIN key, guided bootstrap fails safely with a recovery
-message instead of broadening it. Replace `NOOSPHERE_BOOTSTRAP_API_KEY` in the
-protected runtime `.env` with a **new dedicated** credential before retrying, or
-deliberately review access in the human ADMIN console. Preserve the old scoped
-key; do not silently repurpose an integration key. A temporary process override
-alone does not replace the existing persisted bootstrap assignment.
+A guided upgrade defaults to reusing the persisted bootstrap credential with its
+existing permissions, scopes and principal binding. Bootstrap rejects a revoked
+credential. If you explicitly request full access, it also rejects an existing
+credential that is bound to an agent, lacks ADMIN permission or lacks `*` scope.
+
+The installer reuses valid integration keys. Creating a replacement requires an
+ADMIN bootstrap key with `*` scope. If bootstrap rejects the credential or key
+creation returns HTTP 403, review the bootstrap key in the human ADMIN console or
+replace it with a **new dedicated** credential. To persist a replacement, set
+`NOOSPHERE_BOOTSTRAP_API_KEY` in the protected runtime `.env`. If the installer
+needs to provision that new key in the database, export
+`NOOSPHERE_BOOTSTRAP_FULL_ACCESS=true` before retrying. Keep existing integration
+keys scoped to their intended access.
 
 OpenClaw, Hermes, OpenCode, and Kilo Code receive only their scoped key; the
 bootstrap key is never written to tool configuration. OpenClaw's secret-provider file also

@@ -97,7 +97,7 @@ The installer:
 6. Releases that lock descriptor and runs the existing-volume transition under a collected transient user-systemd unit. The controller owns the offline restore rehearsal, candidate publication, Compose `init` dependency, writer authorization, app activation, and full verification. If interrupted, rerunning the same installer command resumes the durable controller state before touching its bound inputs.
 7. For a new database, durably claims the still-absent named volume, creates it with provenance labels, then starts PostgreSQL and Redis on the rehearsed candidate.
 8. Runs Prisma migrations through `docker/migrate-or-baseline.mjs`.
-9. Runs repeatable bootstrap through `docker/bootstrap.mjs` using the same persisted administrator/bootstrap credentials. The guided init service explicitly opts in to `NOOSPHERE_BOOTSTRAP_FULL_ACCESS=true` for a new dedicated ADMIN bootstrap key; integration keys remain public-only WRITE credentials. Reused API keys are never widened or reactivated, and an incompatible existing bootstrap credential stops provisioning rather than gaining authority.
+9. Runs repeatable bootstrap through `docker/bootstrap.mjs`. Guided init requests full scope for a new dedicated ADMIN bootstrap key and preserves the scope of any reused key. See [bootstrap credential recovery](#existing-bootstrap-key-lacks-global-management-authority).
 10. Finalizes new-install provenance before starting Noosphere (or validates completed switch evidence), then runs full deployment verification.
 11. Writes `~/.openclaw/secrets/noosphere-memory.json`.
 12. Installs or updates `noosphere-memory` in OpenClaw.
@@ -144,7 +144,7 @@ Set these environment variables before running the installer when you need non-d
 | `BIND_ADDRESS` | derived from `APP_URL` host (if a valid IP) or `127.0.0.1` | Docker port binding address. Set explicitly to override the derived value (e.g., `0.0.0.0` to bind all interfaces, or `127.0.0.1` to force localhost regardless of `APP_URL`). |
 | `NOOSPHERE_ADMIN_PASSWORD_RESET` | `false` | Forwarded into the generated `.env`; set to `true` only when intentionally rotating an existing bootstrap admin password. |
 | `NOOSPHERE_FORCE_ADMIN` | `false` | Forwarded into the generated `.env`; set to `true` to re-assert the ADMIN role on the existing bootstrap admin account without rotating its password. |
-| `NOOSPHERE_BOOTSTRAP_FULL_ACCESS` | `false` for direct Compose; explicit `true` in guided init | Gives a newly inserted dedicated ADMIN bootstrap key literal `*` scope. Existing API-key scopes, permissions, revocation and principal binding are preserved; incompatible reuse fails instead of escalating. Does not grant full scope to integration keys. |
+| `NOOSPHERE_BOOTSTRAP_FULL_ACCESS` | `false` in direct Compose. Guided init defaults to `true` for a new bootstrap key and `false` when reusing the persisted key. | Gives a newly inserted dedicated ADMIN bootstrap key literal `*` scope. Existing key grants and principal bindings are preserved. For override and reuse rules, see [explicit bootstrap full access](INSTALLATION.md#explicit-bootstrap-full-access). |
 | `NOOSPHERE_BOOTSTRAP_SECRETS_FILE` | `/tmp/noosphere-bootstrap-secrets/secrets.json` | Container path where bootstrap writes any auto-generated admin/API credentials with mode `0600` inside a `0700` parent directory; logs include only this path, not the secret values. Use `/app/uploads/bootstrap-secrets/secrets.json` to persist the file in the uploads volume. Paths directly under shared directories such as `/tmp` or `/app/uploads` are rejected. |
 | `NOOSPHERE_PLUGIN_SPEC` | `npm:@sweetsophia/openclaw-noosphere-memory@1.15.3` (published 1.15.3 package) | Plugin install spec. Useful for testing local tarballs. |
 | `OPENCLAW_SECRETS_DIR` | `~/.openclaw/secrets` | OpenClaw secret directory. |
@@ -590,20 +590,17 @@ Do not paste real keys or full secret files into issue comments, chats, terminal
 
 ### Existing bootstrap key lacks global-management authority
 
-The key-management gate requires ADMIN permission **and** literal `"*"` content
-scope. Guided initialization explicitly provisions this only for its new,
-dedicated bootstrap credential. Existing scoped/READ/WRITE credentials are not
-upgraded, revoked credentials are not revived, and agent-bound credentials are
-not repurposed. A full-access request with an incompatible existing key fails
-and rolls back bootstrap changes.
+Guided upgrades can reuse an active scoped bootstrap key and valid integration
+keys. If an integration key needs to be created, the bootstrap key must have
+ADMIN permission and literal `"*"` content scope. If Noosphere returns HTTP 403
+during key creation, check the bootstrap key's authority. Bootstrap rejects a
+revoked key and rolls back if an explicit full-access request conflicts with an
+existing key's grants or principal binding.
 
-Replace `NOOSPHERE_BOOTSTRAP_API_KEY` in the protected runtime `.env` with a new
-dedicated credential before retrying, or deliberately review access in the human
-ADMIN console. Preserve the old scoped key; a temporary process override alone
-does not replace the persisted assignment. Do not add wildcard scope automatically
-to old integration keys. The per-tool credentials still use WRITE with `allowedScopes: []`; the
-bootstrap credential stays out of plugin/tool configuration. The direct Compose
-option defaults to `false` and affects newly created keys only.
+Follow the [bootstrap credential recovery steps](INSTALLATION.md#credentials) to
+persist a replacement and request full access when provisioning a new dedicated
+key. Per-tool credentials remain WRITE with `allowedScopes: []`. The bootstrap
+credential stays out of plugin and tool configuration.
 
 ### Installer stops after bootstrap starts
 
