@@ -657,21 +657,11 @@ ensure_runtime_env_secret() {
 
 # Persist the runtime credential file and report the bootstrap credential the
 # file held before this run wrote it.
-#
-# The pre-write value is what distinguishes an upgrade from a fresh install.
-# write_runtime_env stores the key this installer just generated, so a lookup
-# after the write would classify every fresh install as an upgrade of an
-# existing credential and withhold the full-scope grant the guided install
-# needs for its own new credential.
 persist_runtime_env() {
   local persisted_bootstrap_key
   persisted_bootstrap_key="$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_API_KEY)"
-  # Both call sites capture this function's output in a command substitution,
-  # where bash applies neither errexit nor nounset fatality to intermediate
-  # failures. Every step below must therefore propagate an explicit nonzero
-  # return, and the closing printf may only run after all writes succeeded:
-  # otherwise a failed secret rewrite could install an empty runtime .env over
-  # an operator's live credentials while the assignment still returns status 0.
+  # Propagate each failure explicitly, including when a caller captures stdout
+  # in a command substitution with errexit disabled.
   if [[ ! -f "$NOOSPHERE_HOME/.env" ]]; then
     write_runtime_env || return 1
   else
@@ -1589,6 +1579,113 @@ capture_article_verification_floor() {
   printf '%s\n' "$count"
 }
 
+preflight_bootstrap_credential() {
+  local full_access=$1 db_id app_id volume hashes bootstrap_hash integration_hashes result state needs_key
+  if ! db_id=$(timeout 10s docker ps --filter 'name=^/noosphere-openclaw-db$' --format '{{.ID}}'); then
+    echo 'Bootstrap preflight: could not determine the managed database state.' >&2
+    return 1
+  fi
+  if [[ -z "$db_id" ]]; then
+    if ! app_id=$(timeout 10s docker ps --filter 'name=^/noosphere-openclaw-app$' --format '{{.ID}}'); then
+      echo 'Bootstrap preflight: could not determine the application state.' >&2
+      return 1
+    fi
+    [[ -z "$app_id" ]] && return 0
+    echo 'Bootstrap preflight: the managed database is not running. Restore database service before upgrading the running app.' >&2
+    return 1
+  fi
+  if [[ ! "$db_id" =~ ^[0-9a-f]{12,64}$ ]] ||
+     ! volume=$(timeout 10s docker inspect --format '{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/var/lib/postgresql/data")}}{{.Name}}{{end}}{{end}}' "$db_id") ||
+     [[ "$volume" != noosphere_postgres_data ]]; then
+    echo 'Bootstrap preflight: the database container does not mount noosphere_postgres_data.' >&2
+    return 1
+  fi
+
+  # Only send SHA-256 digests on stdin. A missing integration key is "-".
+  hashes=$(BOOTSTRAP_KEY="$API_KEY" CREDENTIALS_FILE="$NOOSPHERE_CREDENTIALS_FILE" \
+    INSTALLER_INTEGRATIONS="${NOOSPHERE_INSTALLER_INTEGRATIONS:-}" node <<'NODE'
+const { createHash } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+const hash = (key) => createHash("sha256").update(key).digest("hex");
+let credentials;
+try { credentials = JSON.parse(readFileSync(process.env.CREDENTIALS_FILE, "utf8")); }
+catch { credentials = {}; } // The provisioning path treats unreadable keys as missing too.
+const selected = process.env.INSTALLER_INTEGRATIONS.split(",");
+const toolKeys = [credentials?.apiKey]; // The backend ensures the default key even for --core-only.
+for (const name of ["hermes", "opencode", "kilocode"]) {
+  if (selected.includes(name)) toolKeys.push(credentials?.integrationApiKeys?.[name]);
+}
+const toolHashes = toolKeys.map((key) =>
+  typeof key === "string" && /^noo_[A-Za-z0-9_-]+$/.test(key) ? hash(key) : "-");
+process.stdout.write(`${hash(process.env.BOOTSTRAP_KEY)}|${toolHashes.join(",")}`);
+NODE
+  ) || return 1
+  IFS='|' read -r bootstrap_hash integration_hashes <<< "$hashes"
+  [[ "$bootstrap_hash" =~ ^[a-f0-9]{64}$ &&
+     "$integration_hashes" =~ ^([a-f0-9]{64}|-)(,([a-f0-9]{64}|-))*$ ]] || return 1
+
+  # Read the columns present before migration. An older schema has no scopes
+  # or principal binding. An absent ApiKey table is handled by bootstrap after
+  # migration, but any other database or query error stops the planned upgrade.
+  if ! result=$(timeout 15s docker exec -i -e PGCONNECT_TIMEOUT=5 -e 'PGOPTIONS=-c statement_timeout=5000' "$db_id" \
+    psql -XAtq -w -v ON_ERROR_STOP=1 -U noosphere -d noosphere 2>/dev/null <<SQL
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SELECT to_regclass('public."ApiKey"') IS NOT NULL AS has_keys \\gset
+\\if :has_keys
+WITH existing AS (
+  SELECT permissions, "revokedAt", to_jsonb(k) AS attributes
+    FROM public."ApiKey" AS k WHERE "keyHash" = '$bootstrap_hash'
+)
+SELECT 'absent' WHERE NOT EXISTS (SELECT 1 FROM existing)
+UNION ALL
+SELECT CASE
+         WHEN "revokedAt" IS NOT NULL THEN 'revoked'
+         WHEN permissions = 'ADMIN' AND attributes->'allowedScopes' ? '*' THEN
+           CASE WHEN attributes->>'agentPrincipalId' IS NULL THEN 'admin' ELSE 'bound-admin' END
+         ELSE 'scoped'
+       END FROM existing;
+SELECT EXISTS (
+  SELECT 1 FROM unnest(string_to_array('$integration_hashes', ',')) AS required(hash)
+  WHERE NOT EXISTS (
+    SELECT 1 FROM public."ApiKey" AS k WHERE k."keyHash" = required.hash
+      AND k."revokedAt" IS NULL AND k.permissions IN ('WRITE', 'ADMIN')
+      AND (k.permissions <> 'ADMIN' OR NOT COALESCE(to_jsonb(k)->'allowedScopes' ? '*', false))
+  )
+);
+\\else
+SELECT 'absent';
+SELECT true;
+\\endif
+ROLLBACK;
+SQL
+  ); then
+    echo 'Bootstrap preflight: could not read credential status from the managed database. Check database health before retrying.' >&2
+    return 1
+  fi
+  if [[ ! "$result" =~ ^(revoked|admin|bound-admin|scoped|absent)$'\n'([tf])$ ]]; then
+    echo 'Bootstrap preflight: could not read credential status from the managed database. Unexpected query result.' >&2
+    return 1
+  fi
+  state=${BASH_REMATCH[1]}
+  needs_key=${BASH_REMATCH[2]}
+  if [[ "$state" == revoked ]]; then
+    echo 'Bootstrap preflight: the selected credential is revoked. Set a new dedicated bootstrap credential before retrying.' >&2
+    return 1
+  fi
+  if [[ "$full_access" == true && "$state" != admin && "$state" != absent ]]; then
+    echo 'Bootstrap preflight: full access requires an unbound ADMIN key with explicit * scope. Use a new dedicated credential or review the existing grants.' >&2
+    return 1
+  fi
+  # A bound wildcard ADMIN can manage keys through the API. Only bootstrap's
+  # explicit full-access request requires an unbound credential.
+  if [[ "$needs_key" == t && "$state" != admin && "$state" != bound-admin &&
+        ! ( "$state" == absent && "$full_access" == true ) ]]; then
+    echo 'Bootstrap preflight: creating an integration key requires ADMIN and full scope (*). Use a new dedicated bootstrap credential or restore the existing integration keys.' >&2
+    return 1
+  fi
+}
+
 main() {
 case "$NOOSPHERE_INSTALL_OPENCLAW" in
   true|false) ;;
@@ -1608,6 +1705,7 @@ need jq
 need sha256sum
 need flock
 need realpath
+need timeout
 
 if ! docker compose version >/dev/null 2>&1; then
   echo "Docker Compose v2 is required: docker compose" >&2
@@ -1817,13 +1915,18 @@ export NOOSPHERE_HYBRID_RETRIEVAL_ENABLED NOOSPHERE_HYBRID_QUERY_PROFILE_ID NOOS
 export NOOSPHERE_ADMIN_PASSWORD="$ADMIN_PASSWORD"
 export NOOSPHERE_BOOTSTRAP_API_KEY="$API_KEY"
 
+# Check before persisting new settings or giving a new transition permission to
+# stop the writer. Previously interrupted controller runs reconcile above.
+# Resolve against the runtime file before a fresh install writes its new key.
+persisted_bootstrap_key="$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_API_KEY)"
+resolve_guided_bootstrap_full_access "${API_KEY:-}" "$persisted_bootstrap_key"
+preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" || exit 1
+
 # Persist the effective role credentials atomically. This is append-only for
 # an older file without the A3 keys, while an explicit password rotation must
 # replace the corresponding assignment so the next restart cannot fall back
-# to a stale credential. persist_runtime_env reports the bootstrap credential
-# the file held before this run wrote it: the full-scope decision depends on
-# that pre-write value, so the capture cannot be moved below the write.
-persisted_bootstrap_key="$(persist_runtime_env)"
+# to a stale credential. The decision above already captured the prior key.
+persist_runtime_env >/dev/null || exit 1
 
 new_install_required=false
 existing_switch_required=false
@@ -1919,16 +2022,6 @@ if [[ "$existing_switch_required" == true ]]; then
   fsync_installer_path "$POSTGRES_CONTROLLER_ROOT"
   compose_target="$POSTGRES_CONTROLLER_CANDIDATE"
 fi
-
-# An upgrade reuses the bootstrap key persisted in .env, while a fresh guided
-# install creates one here. The guided full-scope grant is requested only for a
-# new credential: the persisted key must never be widened, and demanding "*"
-# from it aborts every pre-1.15.1 upgrade. An operator-supplied key that
-# differs from the persisted one is a new credential and keeps the grant.
-# persisted_bootstrap_key was captured by persist_runtime_env BEFORE this run
-# wrote the runtime file; a lookup here would read back the key a fresh install
-# just persisted and misclassify the install as an upgrade.
-resolve_guided_bootstrap_full_access "${API_KEY:-}" "$persisted_bootstrap_key"
 
 cat > "$compose_target" <<YAML
 name: noosphere
