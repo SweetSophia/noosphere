@@ -95,6 +95,13 @@ existing permissions, scopes and principal binding. Bootstrap rejects a revoked
 credential. If you explicitly request full access, it also rejects an existing
 credential that is bound to an agent, lacks ADMIN permission or lacks `*` scope.
 
+The next installer release adds a read-only credential check against the running
+managed PostgreSQL container before it starts a planned upgrade. A revoked key,
+an incompatible full-access request, or missing permission to create a required
+integration key stops the upgrade before shutdown. If the app is running and
+the database check cannot run, restore database health before retrying. An
+interrupted database transition resumes through the existing recovery procedure.
+
 The installer reuses valid integration keys. Creating a replacement requires an
 ADMIN bootstrap key with `*` scope. If bootstrap rejects the credential or key
 creation returns HTTP 403, review the bootstrap key in the human ADMIN console or
@@ -152,10 +159,10 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5269de0467b812a48a229afa23dde1d837078d0fd9937e11bb82a8d1d1675bb1' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9b63ff0b773b138233e7abc3d07d242643337f6b/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9b63ff0b773b138233e7abc3d07d242643337f6b/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '501b9d7ed39278b5f1ef31cdfc501deab826f76542a5a8172185531ba718f5a9' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '1675c9cfc105f347c68cfa4cc73629ac71f288a82fd2953c477a9425ffafec9c' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer"
 )
 ```

@@ -15,10 +15,10 @@ const verifyReleaseArtifacts = process.argv.includes("--verify-release-assets");
 const verifyReleaseFiles = process.argv.includes("--verify-release-files");
 const releaseRoot = resolve(process.cwd());
 const immutableHelperRef = "9da4af0a7b2275aa91eecd102095e0e470bbb0e3";
-const guidedInstallerRef = "824464d1936be2aa97cf4bbd574f5f32cdf165ae";
-const guidedInstallerSha256 = "9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3";
-const guidedBackendRef = "824464d1936be2aa97cf4bbd574f5f32cdf165ae";
-const guidedBackendSha256 = "5269de0467b812a48a229afa23dde1d837078d0fd9937e11bb82a8d1d1675bb1";
+const guidedInstallerRef = "9b63ff0b773b138233e7abc3d07d242643337f6b";
+const guidedInstallerSha256 = "501b9d7ed39278b5f1ef31cdfc501deab826f76542a5a8172185531ba718f5a9";
+const guidedBackendRef = "9b63ff0b773b138233e7abc3d07d242643337f6b";
+const guidedBackendSha256 = "1675c9cfc105f347c68cfa4cc73629ac71f288a82fd2953c477a9425ffafec9c";
 const publishedFallbackRef = "d0cef60aad8a0f5dea8ed4d2dc2e6f93629dab29";
 const publishedFallbackSha256 = "04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952";
 const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noosphere";
@@ -761,11 +761,9 @@ const earlyControllerReconciliation = installer.indexOf(
 // Runtime-secret writes go through persist_runtime_env since the guided
 // full-access fix; a direct ensure_runtime_env_secret call in main() is still
 // treated as a write site so the ordering invariant keeps covering both.
-const runtimeSecretWriteMarkers = ["$(persist_runtime_env)", "ensure_runtime_env_secret "];
-const writeOffsets = runtimeSecretWriteMarkers.map((marker) => installer.indexOf(marker, installerMain));
-const firstRuntimeSecretWrite = writeOffsets.some((at) => at === -1)
-  ? Math.max(...writeOffsets)
-  : Math.min(...writeOffsets);
+const runtimeSecretWriteMarkers = ["\npersist_runtime_env ", "$(persist_runtime_env)", "ensure_runtime_env_secret "];
+const writeOffsets = runtimeSecretWriteMarkers.map((marker) => installer.indexOf(marker, installerMain)).filter((at) => at >= 0);
+const firstRuntimeSecretWrite = writeOffsets.length ? Math.min(...writeOffsets) : -1;
 expect(
   installer.includes("assert_installer_owned_regular_file \"$POSTGRES_CONTROLLER_STATE\"") &&
     installer.includes(".guardJournalEvidence.sha256") &&

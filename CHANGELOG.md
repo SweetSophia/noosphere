@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Check bootstrap and selected integration credentials against the running
+  managed database before starting a guided upgrade. Report revoked credentials
+  and missing key-management authority before the installer stops the app.
+- Preserve the disk-budget diagnostic when the TOML qualification test runner
+  exits before writing its first trace entry.
+
 ### Changed
 - Bound the hybrid worker's retained Docker diagnostics in the repository Compose
   templates (`docker-compose.yml` and `docker-compose.noosphere.yml`) with a

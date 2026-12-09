@@ -48,6 +48,7 @@ cat > "$tmp/fake-backend.sh" <<'BACKEND'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$NOOSPHERE_INSTALL_OPENCLAW" > "$INSTALLER_TEST_RECORD"
+printf '%s\n' "$NOOSPHERE_INSTALLER_INTEGRATIONS" > "$INSTALLER_TEST_RECORD.integrations"
 [[ -z "${INSTALLER_TEST_APP_URL_CAPTURE:-}" ]] || printf '%s\n' "$APP_URL" > "$INSTALLER_TEST_APP_URL_CAPTURE"
 [[ -z "${INSTALLER_TEST_PORT_CAPTURE:-}" ]] || printf '%s\n' "$NOOSPHERE_PORT" > "$INSTALLER_TEST_PORT_CAPTURE"
 [[ -z "${INSTALLER_TEST_IMAGE_CAPTURE:-}" ]] || printf '%s\n' "$NOOSPHERE_IMAGE" > "$INSTALLER_TEST_IMAGE_CAPTURE"
@@ -181,6 +182,7 @@ env "${common_env[@]}" bash "$launcher" \
   --non-interactive --with hermes,opencode,kilocode > "$tmp/install.out"
 
 test "$(<"$tmp/backend-mode.txt")" = false
+test "$(<"$tmp/backend-mode.txt.integrations")" = hermes,opencode,kilocode
 for secret_name in POSTGRES_PASSWORD NOOSPHERE_BOOTSTRAP_API_KEY \
   NOOSPHERE_HYBRID_PROVIDER_CONFIG_JSON NOOSPHERE_HYBRID_CACHE_HMAC_KEYS_JSON; do
   if grep -q "^${secret_name}=" "$tmp/hermes.env"; then

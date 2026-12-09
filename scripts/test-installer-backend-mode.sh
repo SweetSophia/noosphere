@@ -17,7 +17,7 @@ const required = [
   'assert_no_symlink_path_components "$target" credential',
   'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  write_credentials_json "$SECRETS_FILE" true',
   'Credentials were not printed. Read the mode-0600 file above when needed.',
-  // The decision site must stay wired through the real persist/decide path.
+  // The decision site must stay wired through the protected runtime credential.
   'persisted_bootstrap_key="$(persist_runtime_env)"',
   'resolve_guided_bootstrap_full_access "${API_KEY:-}" "$persisted_bootstrap_key"',
 ];
