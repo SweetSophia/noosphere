@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, cp, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, lstat, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,7 @@ const vendor = path.resolve(here, "..");
 const repo = path.resolve(vendor, "../..");
 const adapters = ["opencode-noosphere-memory", "kilocode-noosphere-memory"];
 
-async function fixture(t, extraEnv = {}, captureFailure = false) {
+async function fixture(t, extraEnv = {}, { captureFailure = false, availableBytes = 16 * 1024 ** 3 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), "toml-ci-contract-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = path.join(root, "repo");
@@ -23,14 +23,19 @@ async function fixture(t, extraEnv = {}, captureFailure = false) {
   assert.equal(runner.split("await acquireQualificationLock()").length, 2);
   await writeFile(path.join(harness, "qualify-active.mjs"), runner.replace("await acquireQualificationLock()", `await acquireQualificationLock(${JSON.stringify(lock)})`));
   const resources = await readFile(path.join(vendor, "resource-budget.mjs"), "utf8");
+  const diskStatsImport = 'import { statfsSync } from "node:fs";';
+  assert.equal(resources.split(diskStatsImport).length, 2);
   const cleanupEntry = "export async function cleanupGenerated(output) {";
   assert.equal(resources.split(cleanupEntry).length, 2);
-  // Fault only the copied cleanup helper; exercise the actual runner finalizer.
   const releaseEntry = "    const current = await fs.lstat(location);";
   assert.equal(resources.split(releaseEntry).length, 2);
-  await writeFile(path.join(harness, "resource-budget.mjs"), resources.replace(cleanupEntry,
-    `${cleanupEntry}\n  if (process.env.CI_FAIL_CLEANUP) throw new Error("injected cleanup failure");`).replace(releaseEntry,
-    `    if (process.env.CI_FAIL_RELEASE) throw new Error("injected lock release failure");\n${releaseEntry}`));
+  // Inject disk stats and finalization failures only in the copied helper.
+  // The runner still exercises the real checks and finalizer.
+  const fixtureResources = resources
+    .replace(diskStatsImport, `const statfsSync = () => ({ bavail: ${availableBytes}, bsize: 1 });`)
+    .replace(cleanupEntry, `${cleanupEntry}\n  if (process.env.CI_FAIL_CLEANUP) throw new Error("injected cleanup failure");`)
+    .replace(releaseEntry, `    if (process.env.CI_FAIL_RELEASE) throw new Error("injected lock release failure");\n${releaseEntry}`);
+  await writeFile(path.join(harness, "resource-budget.mjs"), fixtureResources);
   for (const name of ["noosphere-client", ...adapters]) {
     const dir = path.join(source, name);
     await mkdir(path.join(dir, "dist"), { recursive: true });
@@ -82,7 +87,13 @@ catch (error) {
   const result = spawnSync(process.execPath, args, {
     env: { ...process.env, npm_execpath: npm, CI_TRACE: trace, ...extraEnv }, encoding: "utf8", timeout: 20_000,
   });
-  const events = (await readFile(trace, "utf8")).trim().split("\n").map(JSON.parse);
+  if (result.error) throw result.error;
+  const traceText = await readFile(trace, "utf8").catch((error) => {
+    // A preflight rejection can happen before a stage has written the trace.
+    if (error.code === "ENOENT" && result.status !== 0) return undefined;
+    throw error;
+  });
+  const events = traceText === undefined ? [] : traceText.trim().split("\n").map(JSON.parse);
   return { root, source, output, lock, failure, result, events };
 }
 
@@ -102,6 +113,15 @@ test("installed-consumers verifies frozen provenance and then the active graph, 
   assert.match(publication, /github\.sha == inputs\.expected_sha/);
   assert.match(publication, /qualify\.mjs "\$RUNNER_TEMP\/toml-publication"\n/);
   assert.doesNotMatch(publication, /--reconstruct-only/);
+});
+
+test("the fixture exposes a disk-budget failure before any qualification stage starts", async (t) => {
+  const { output, lock, result, events } = await fixture(t, {}, { availableBytes: 0 });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Disk budget exhausted: 0 bytes available/);
+  assert.deepEqual(events, []);
+  await assert.rejects(lstat(output), { code: "ENOENT" });
+  await assert.rejects(lstat(lock), { code: "ENOENT" });
 });
 
 test("active qualification uses current snapshots, runs every gate, and leaves the source untouched", async (t) => {
@@ -158,7 +178,7 @@ for (const finalizationStage of ["cleanup", "release"]) {
       const { output, lock, failure, result } = await fixture(t, {
         [finalizationStage === "cleanup" ? "CI_FAIL_CLEANUP" : "CI_FAIL_RELEASE"]: "1",
         ...(auditFailure ? { CI_FAIL_AUDIT: adapters[0] } : {}),
-      }, true);
+      }, { captureFailure: true });
       assert.notEqual(result.status, 0);
       const owner = JSON.parse(await readFile(path.join(lock, "owner.json"), "utf8"));
       assert.equal(owner.pid, result.pid, "retain this qualifier's lock, not another owner's");
