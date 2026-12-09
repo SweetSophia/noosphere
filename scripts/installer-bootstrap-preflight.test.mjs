@@ -18,9 +18,10 @@ function installFixture(t, options = {}) {
   t.after(() => rmSync(root, { force: true, recursive: true }));
   const bin = path.join(root, "bin");
   const backup = path.join(root, "backups/postgres-pgvector");
+  const bootstrapKey = options.bootstrapKey ?? bootstrap;
   mkdirSync(bin);
   mkdirSync(backup, { recursive: true });
-  writeFileSync(path.join(root, ".env"), `NOOSPHERE_BOOTSTRAP_API_KEY=${bootstrap}\n`, { mode: 0o600 });
+  writeFileSync(path.join(root, ".env"), `NOOSPHERE_BOOTSTRAP_API_KEY=${bootstrapKey}\n`, { mode: 0o600 });
   const sourceCompose = "# fixture source compose\n";
   writeFileSync(path.join(root, "docker-compose.yml"), sourceCompose);
   writeFileSync(path.join(root, "credentials.json"), JSON.stringify({
@@ -58,6 +59,16 @@ case "$*" in
     echo stop >> "$FIXTURE_TRACE" ;;
   'compose pull') exit 42 ;;
   *) echo "unexpected fixture Docker command" >&2; exit 93 ;;
+esac
+`, { mode: 0o700 });
+  // The host-side dependency check needs curl and jq. These fixtures never
+  // contact the network and only read the two local journal fields.
+  writeFileSync(path.join(bin, "curl"), "#!/bin/bash\nexit 94\n", { mode: 0o700 });
+  writeFileSync(path.join(bin, "jq"), `#!/bin/bash
+[[ $1 == -e && $3 == "$NOOSPHERE_HOME/backups/postgres-pgvector/noosphere_postgres_data.phase-a2b.json" ]] || exit 95
+case "$2" in
+  *'or .mode == "new-install") and .phase == "complete"') [[ -f $3 ]] ;;
+  *) exit 1 ;;
 esac
 `, { mode: 0o700 });
   const harness = path.join(root, "run.sh");
@@ -105,7 +116,7 @@ main
   });
   assert.ifError(result.error);
   const output = result.stdout + result.stderr;
-  for (const key of [bootstrap, defaultKey, toolKey]) assert.ok(!output.includes(key));
+  for (const key of [bootstrapKey, defaultKey, toolKey]) assert.ok(!output.includes(key));
   return {
     status: result.status,
     output,
@@ -139,6 +150,13 @@ test("an active scoped bootstrap key can proceed when the selected credentials c
 test("a scoped key is rejected before shutdown when an integration key needs provisioning", (t) => {
   const result = installFixture(t, { integrations: "opencode", probe: "scoped|t" });
   assert.match(result.output, /Bootstrap preflight: creating an integration key requires ADMIN and full scope/);
+  assert.equal(result.status, 1, result.output);
+  assert.equal(result.trace, "probe");
+});
+
+test("a bootstrap key with the wrong format is rejected when key creation is needed", (t) => {
+  const result = installFixture(t, { bootstrapKey: "unusable_fixture_key", probe: "admin|t" });
+  assert.match(result.output, /Bootstrap preflight: the selected credential has an unexpected format/);
   assert.equal(result.status, 1, result.output);
   assert.equal(result.trace, "probe");
 });

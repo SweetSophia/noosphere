@@ -1677,6 +1677,10 @@ SQL
     echo 'Bootstrap preflight: full access requires an unbound ADMIN key with explicit * scope. Use a new dedicated credential or review the existing grants.' >&2
     return 1
   fi
+  if [[ "$needs_key" == t && ! "$API_KEY" =~ ^noo_[A-Za-z0-9_-]+$ ]]; then
+    echo 'Bootstrap preflight: the selected credential has an unexpected format for integration key creation.' >&2
+    return 1
+  fi
   # A bound wildcard ADMIN can manage keys through the API. Only bootstrap's
   # explicit full-access request requires an unbound credential.
   if [[ "$needs_key" == t && "$state" != admin && "$state" != bound-admin &&
