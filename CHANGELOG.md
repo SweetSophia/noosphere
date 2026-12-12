@@ -25,6 +25,8 @@ provider and the guided installer together.
 - Update Next.js to 16.4.6 and refresh application and MCP dependencies.
   Bundle the matching OpenCode and Kilo plugin and SDK pairs in adapter tarballs
   so clean npm installs resolve cross-spawn 7.1.2.
+- Reference the bundled OpenClaw helper by its exact release version so
+  `npm ls --all` can validate a fresh install outside the source checkout.
 - Preserve the disk-budget diagnostic when the TOML qualification test runner
   exits before writing its first trace entry.
 
@@ -32,7 +34,7 @@ provider and the guided installer together.
 - Limit the hybrid worker's Docker logs to three files of about 10 MiB each
   in both Compose files and the guided installer. Existing workers keep their
   current settings until recreated. Follow the
-  [log retention procedure](docs/HYBRID-RETRIEVAL-ACTIVATION.md#worker-diagnostic-log-retention-separate-from-release-publication)
+  [log retention procedure](https://github.com/SweetSophia/noosphere/blob/master/docs/HYBRID-RETRIEVAL-ACTIVATION.md#worker-diagnostic-log-retention-separate-from-release-publication)
   to preserve diagnostics before recreation.
 
 ## [1.15.3] - 2026-11-13

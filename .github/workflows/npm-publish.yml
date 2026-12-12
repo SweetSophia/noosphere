@@ -12,6 +12,7 @@ on:
       - "scripts/publish-npm-artifact.sh"
       - "scripts/test-npm-artifact-publication.sh"
       - "scripts/npm-publication-workflow.test.mjs"
+      - "scripts/test-openclaw-package.sh"
       - "vendor/toml5-candidate/pack-adapter.mjs"
       - "vendor/toml5-candidate/public-consumers.mjs"
       - "vendor/toml5-candidate/verify-host-bundle.mjs"
@@ -147,9 +148,13 @@ jobs:
       - name: Pack dry run
         run: npm pack --dry-run
 
-      - name: Pack adapters with the bundled private client
-        if: matrix.package.dir == 'opencode-noosphere-memory' || matrix.package.dir == 'kilocode-noosphere-memory'
+      - name: Pack adapters with their bundled libraries
+        if: matrix.package.dir == 'openclaw-noosphere-memory' || matrix.package.dir == 'opencode-noosphere-memory' || matrix.package.dir == 'kilocode-noosphere-memory'
         run: node ../vendor/toml5-candidate/pack-adapter.mjs "$PWD" "$RUNNER_TEMP/adapter-package"
+
+      - name: Test the OpenClaw tarball in a clean offline consumer
+        if: matrix.package.dir == 'openclaw-noosphere-memory'
+        run: bash ../scripts/test-openclaw-package.sh "$RUNNER_TEMP/adapter-package/"*.tgz
 
       - name: Qualify the installed adapter tarball
         if: matrix.package.dir == 'opencode-noosphere-memory' || matrix.package.dir == 'kilocode-noosphere-memory'
@@ -290,12 +295,17 @@ jobs:
       - name: Pack exact OpenClaw artifact
         id: pack
         run: |
-          npm pack --json --ignore-scripts > "$RUNNER_TEMP/openclaw-pack.json"
-          filename=$(node -e 'const p=require(process.argv[1]); process.stdout.write((Array.isArray(p) ? p[0] : Object.values(p)[0]).filename)' "$RUNNER_TEMP/openclaw-pack.json")
-          integrity=$(node -e 'const p=require(process.argv[1]); process.stdout.write((Array.isArray(p) ? p[0] : Object.values(p)[0]).integrity)' "$RUNNER_TEMP/openclaw-pack.json")
+          node ../vendor/toml5-candidate/pack-adapter.mjs "$PWD" "$RUNNER_TEMP/openclaw-package" > "$RUNNER_TEMP/openclaw-pack.json"
+          filename=$(node -p 'require(process.argv[1]).archive' "$RUNNER_TEMP/openclaw-pack.json")
+          integrity=$(node -p 'require(process.argv[1]).integrity' "$RUNNER_TEMP/openclaw-pack.json")
           test -f "$filename"
           echo "filename=$filename" >> "$GITHUB_OUTPUT"
           echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
+
+      - name: Qualify the exact OpenClaw tarball to publish
+        env:
+          TARBALL: ${{ steps.pack.outputs.filename }}
+        run: bash ../scripts/test-openclaw-package.sh "$TARBALL"
 
       - name: Publish OpenClaw or verify exact prior publication
         env:

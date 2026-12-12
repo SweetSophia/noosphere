@@ -30,7 +30,7 @@ test("pack receipts stay parseable despite a stdout-writing prepack hook", () =>
       name: "noosphere-pack-receipt-fixture", version: "0.0.0",
       scripts: { prepack: "node -e \"console.log('lifecycle-stdout-sentinel')\"" },
     }));
-    const job = workflow.split("\n  publish_openclaw:\n")[1]?.split(/\n  [a-z_]+:\n/)[0];
+    const job = workflow.split("\n  publish_helper:\n")[1]?.split(/\n  [a-z_]+:\n/)[0];
     const command = job.match(/npm pack --json[^>\n]*/)?.[0]?.trim();
     assert.ok(command);
     const contaminated = execFileSync("bash", ["-c", command.replace(" --ignore-scripts", "")], { cwd: directory, encoding: "utf8", env: { ...process.env, npm_config_foreground_scripts: "true" } });
@@ -45,7 +45,9 @@ test("pack receipts stay parseable despite a stdout-writing prepack hook", () =>
   }
 });
 
-for (const job of ["publish_helper", "publish_openclaw", "publish_mcp"]) {
+// Adapter jobs consume pack-adapter's normalized receipt. Only the two
+// direct npm pack jobs parse npm's different wire formats themselves.
+for (const job of ["publish_helper", "publish_mcp"]) {
   test(`${job} parses both array and keyed-object npm receipts`, () => {
     const block = workflow.split(`\n  ${job}:\n`)[1]?.split(/\n  [a-z_]+:\n/)[0];
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "noosphere-receipt-shape-"));
@@ -63,6 +65,19 @@ for (const job of ["publish_helper", "publish_openclaw", "publish_mcp"]) {
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
   });
 }
+
+test("OpenClaw checks its bundled helper in the matrix and on the exact publication tarball", () => {
+  const matrix = workflow.split("\n  package-check:\n")[1]?.split(/\n  [a-z_]+:\n/)[0];
+  const publish = workflow.split("\n  publish_openclaw:\n")[1]?.split(/\n  [a-z_]+:\n/)[0];
+  for (const job of [matrix, publish]) {
+    const pack = job.indexOf('node ../vendor/toml5-candidate/pack-adapter.mjs "$PWD"');
+    const check = job.indexOf("bash ../scripts/test-openclaw-package.sh");
+    assert.ok(pack >= 0 && check > pack);
+  }
+  assert.match(matrix, /if: matrix\.package\.dir == 'openclaw-noosphere-memory'\s+run: bash \.\.\/scripts\/test-openclaw-package\.sh "\$RUNNER_TEMP\/adapter-package\/"\*\.tgz/);
+  assert.ok(publish.includes('TARBALL: ${{ steps.pack.outputs.filename }}\n        run: bash ../scripts/test-openclaw-package.sh "$TARBALL"'));
+  assert.ok(publish.indexOf("test-openclaw-package.sh") < publish.indexOf("publish-npm-artifact.sh"));
+});
 
 test("the release workflow runs the complete publication contract in package-check", () => {
   const block = workflow.split("\n  package-check:\n")[1]?.split(/\n  [a-z_]+:\n/)[0];

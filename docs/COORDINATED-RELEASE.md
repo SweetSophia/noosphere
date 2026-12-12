@@ -30,7 +30,13 @@ This step is release preparation, not authorization to create tags or publish.
 
 1. Merge the release PR normally after exact-head local and hosted gates pass.
 2. Verify all six proposed tags are absent locally and remotely.
-3. Build every npm tarball with `npm pack --dry-run` and inspect its file list.
+3. Inspect each package's file list with `npm pack --dry-run`. Build the
+   OpenClaw, OpenCode and Kilo release tarballs with
+   `vendor/toml5-candidate/pack-adapter.mjs` as in `npm-publish.yml`. It
+   replaces checkout-relative `file:` references in the staged manifests with
+   the bundled libraries' exact versions. Run `scripts/test-openclaw-package.sh`
+   with the OpenClaw tarball and `vendor/toml5-candidate/public-consumers.mjs`
+   for OpenCode and Kilo before publishing those same archives.
 4. Build the Hermes bundle and six-file installer asset set twice; require
    byte-identical archives, launchers, backends, and checksum files.
 5. Build and smoke-test the application for `linux/amd64` and `linux/arm64`.
