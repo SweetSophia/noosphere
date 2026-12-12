@@ -15,10 +15,10 @@ const verifyReleaseArtifacts = process.argv.includes("--verify-release-assets");
 const verifyReleaseFiles = process.argv.includes("--verify-release-files");
 const releaseRoot = resolve(process.cwd());
 const immutableHelperRef = "9da4af0a7b2275aa91eecd102095e0e470bbb0e3";
-const guidedInstallerRef = "9b63ff0b773b138233e7abc3d07d242643337f6b";
-const guidedInstallerSha256 = "501b9d7ed39278b5f1ef31cdfc501deab826f76542a5a8172185531ba718f5a9";
-const guidedBackendRef = "9b63ff0b773b138233e7abc3d07d242643337f6b";
-const guidedBackendSha256 = "1675c9cfc105f347c68cfa4cc73629ac71f288a82fd2953c477a9425ffafec9c";
+const guidedInstallerRef = "109128a0753a9aeebb89075f831ae7744ccda5f5";
+const guidedInstallerSha256 = "7ab24bcd8ab5ffcaaec299aa74f4931a0b5ce4530534f1d62c6a1381438c98f7";
+const guidedBackendRef = "109128a0753a9aeebb89075f831ae7744ccda5f5";
+const guidedBackendSha256 = "1514d2b935b33e91d378cd5b48b46c3b29fc4007566caa418360ada2f3868f22";
 const publishedFallbackRef = "d0cef60aad8a0f5dea8ed4d2dc2e6f93629dab29";
 const publishedFallbackSha256 = "04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952";
 const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noosphere";
@@ -908,13 +908,12 @@ expect(
   "controller completion must still stop the app and run idempotent schema/bootstrap work before final activation",
 );
 expect(
-  installer.includes(`if docker inspect noosphere-openclaw-app >/dev/null 2>&1 &&
-   [[ "$(docker inspect noosphere-openclaw-app --format '{{.State.Running}}')" == true ]]; then
+  installer.slice(mainTransitionRouteCall, mainDatabaseHealthy).includes(`  preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" "$db_id" || exit 1
   echo "Stopping Noosphere app before schema/bootstrap work..."
-  docker stop --time 60 noosphere-openclaw-app >/dev/null
-fi
-echo "Starting Noosphere at \${APP_URL}..."`),
-  "install-openclaw.sh must stop a running app before direct schema/bootstrap work",
+  docker stop --time 60 "$app_id" >/dev/null || exit 1`) &&
+    installer.slice(mainStopBeforeBootstrap, mainDatabaseHealthy).includes(`  verify_stopped_upgrade_pair "$app_id" "$db_id" || exit 1
+  if ! preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" "$db_id"; then`),
+  "install-openclaw.sh must recheck the credentials around the managed app stop before direct schema/bootstrap work",
 );
 expect(
   installer.includes(`local -a systemd_args=()
