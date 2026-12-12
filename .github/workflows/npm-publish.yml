@@ -14,6 +14,7 @@ on:
       - "scripts/npm-publication-workflow.test.mjs"
       - "vendor/toml5-candidate/pack-adapter.mjs"
       - "vendor/toml5-candidate/public-consumers.mjs"
+      - "vendor/toml5-candidate/verify-host-bundle.mjs"
       - "vendor/toml5-candidate/consumer-fixtures/**"
       - "package.json"
       - "package-lock.json"

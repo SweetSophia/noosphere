@@ -81,6 +81,19 @@ the file locally when you need to sign in:
 less ~/.noosphere/credentials.json
 ```
 
+The next installer release resolves relative host paths such as
+`NOOSPHERE_CREDENTIALS_FILE=./keys.json` and `NOOSPHERE_SECRETS_FILE`
+from the directory where you launch the installer. Supply a filename without
+a trailing slash. Use a private directory you own, without symlink components
+or group or public write access.
+The installer can tighten its managed directories (`NOOSPHERE_HOME` and
+`OPENCLAW_SECRETS_DIR`) to `0700`. It preserves existing permissions on other
+custom parent directories. Before shutdown and key provisioning, it creates
+and removes an empty temporary file in each required output directory to
+check that it can save the credentials. It creates missing output directories
+with mode `0700`. Core-only upgrades use the OpenClaw secret file only if
+a required runtime value is missing from the environment and `.env`.
+
 Runtime database and application secrets remain in `~/.noosphere/.env`, also
 with mode `0600`. The protected credential file separates the bootstrap ADMIN
 key from the default WRITE key and the persisted per-tool WRITE keys. Guided
@@ -90,14 +103,42 @@ permission and literal full scope. That trusted opt-in is confined to the init
 service; integration keys remain WRITE with `allowedScopes: []` (public articles
 only). It is not a migration or blanket wildcard backfill.
 
-Reusing an existing key preserves its permissions, scopes, revocation and
-principal binding. A revoked key is not reactivated. If a reused credential is
-not an unbound full-scope ADMIN key, guided bootstrap fails safely with a recovery
-message instead of broadening it. Replace `NOOSPHERE_BOOTSTRAP_API_KEY` in the
-protected runtime `.env` with a **new dedicated** credential before retrying, or
-deliberately review access in the human ADMIN console. Preserve the old scoped
-key; do not silently repurpose an integration key. A temporary process override
-alone does not replace the existing persisted bootstrap assignment.
+A guided upgrade defaults to reusing the persisted bootstrap credential with its
+existing permissions, scopes and principal binding. Bootstrap rejects a revoked
+credential. If you explicitly request full access, it also rejects an existing
+credential that is bound to an agent, lacks ADMIN permission or lacks `*` scope.
+
+The next installer release adds a read-only credential check against the running
+managed PostgreSQL container before it starts a planned upgrade. A revoked key,
+an incompatible full-access request, or missing permission to create a required
+integration key stops the upgrade before shutdown. If the app is running and
+the database check cannot run, restore database health before retrying. An
+interrupted database transition resumes through the existing recovery procedure.
+
+Repair any unreadable or malformed credential JSON or invalid default integration
+key before retrying. A missing file is allowed on a new install.
+
+On the first PostgreSQL image switch, the installer checks credentials again
+after pulling the candidate and before handing control to the transition
+controller. The controller can replace both containers and has its own
+[recovery procedure](POSTGRES-PGVECTOR-COMPOSE-UPGRADE.md).
+
+For the later schema and bootstrap step, the installer pulls images before
+stopping the app and checks credentials immediately before and after that stop.
+If the latter check fails, it aborts before migration and tries to restart only
+the app container it just stopped against the same running database. Verify app
+health before retrying. If either container changed, inspect the stack before
+restoring service manually. Keep other writers and direct database edits paused
+during the upgrade. Bootstrap still validates the credential during init.
+
+The installer reuses valid integration keys. Creating a replacement requires an
+ADMIN bootstrap key with `*` scope. If bootstrap rejects the credential or key
+creation returns HTTP 403, review the bootstrap key in the human ADMIN console or
+replace it with a **new dedicated** credential. To persist a replacement, set
+`NOOSPHERE_BOOTSTRAP_API_KEY` in the protected runtime `.env`. If the installer
+needs to provision that new key in the database, export
+`NOOSPHERE_BOOTSTRAP_FULL_ACCESS=true` before retrying. Keep existing integration
+keys scoped to their intended access.
 
 OpenClaw, Hermes, OpenCode, and Kilo Code receive only their scoped key; the
 bootstrap key is never written to tool configuration. OpenClaw's secret-provider file also
@@ -147,10 +188,10 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5269de0467b812a48a229afa23dde1d837078d0fd9937e11bb82a8d1d1675bb1' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer"
 )
 ```

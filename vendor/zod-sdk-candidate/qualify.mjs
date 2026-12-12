@@ -5,8 +5,9 @@ import * as fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { approved, reconstruct } from "./reconstruct.mjs";
+import { approved, hashes, reconstruct } from "./reconstruct.mjs";
 import { bindLocalSdkFixture } from "./consumer-fixture.mjs";
+import { verifyHostBundle } from "../toml5-candidate/verify-host-bundle.mjs";
 const execFile = promisify(callback);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../..");
@@ -58,6 +59,10 @@ try {
     manifest.dependencies[plugin] = `file:${path.join(output, artifact.archive)}`;
     await fs.writeFile(path.join(builder, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     await npmRun(["install", "--package-lock-only", ...install], builder, `${adapter}-fixture-lock`);
+    const builderLock = JSON.parse(await fs.readFile(path.join(builder, "package-lock.json"), "utf8"));
+    const localPlugin = builderLock.packages[`node_modules/${plugin}`];
+    assert.equal(localPlugin.resolved, `file:../${artifact.archive}`);
+    assert.equal(localPlugin.integrity, artifact.integrity);
     for (const [name, args] of [["ci", ["ci", ...install]], ["test", ["test"]], ["types", ["run", "typecheck"]], ["build", ["run", "build"]], ["audit", ["audit", "--audit-level=low", "--registry=https://registry.npmjs.org"]]])
       await npmRun(args, builder, `${adapter}-${name}`);
     const archiveDirectory = path.join(output, `packed-${index}`);
@@ -78,17 +83,25 @@ try {
     await npmRun(["ls", "--all"], consumer, `${adapter}-consumer-tree`);
     await npmRun(["audit", "--audit-level=low", "--registry=https://registry.npmjs.org"], consumer, `${adapter}-consumer-audit`);
     const lock = JSON.parse(await fs.readFile(path.join(consumer, "package-lock.json"), "utf8"));
+    await verifyHostBundle(consumer, manifest.name, lock);
+    // The local archive stays a builder input. Verify the bundled plugin
+    // against every member of that archive after the clean consumer install.
+    const actual = await hashes(path.join(consumer, "node_modules", manifest.name, "node_modules", plugin));
+    const expected = await hashes(path.join(output, `verified-${index}`));
+    assert.ok(actual.LICENSE && !expected.LICENSE);
+    delete actual.LICENSE;
+    assert.deepEqual(actual, expected, "Bundled plugin differs from the approved local archive");
     for (const [name, version] of [["zod", "4.6.7"], ["toml", "5.0.1"]]) {
       const entries = Object.entries(lock.packages).filter(([key]) => key.endsWith(`node_modules/${name}`));
       assert.ok(entries.length > 0);
       assert.ok(entries.every(([, value]) => value.version === version), `Unexpected installed ${name}`);
     }
-    const runtime = await run(process.execPath, ["--test", "--test-reporter=tap", "consumer.test.mjs", "toml-boundaries.test.mjs"], consumer, `${adapter}-consumer-runtime`);
+    const runtime = await run(process.execPath, ["--experimental-import-meta-resolve", "--test", "--test-reporter=tap", "consumer.test.mjs", "toml-boundaries.test.mjs"], consumer, `${adapter}-consumer-runtime`);
     assert.match(runtime, /^# pass 12$/m); assert.match(runtime, /^# fail 0$/m); assert.match(runtime, /^# skipped 0$/m);
-    await run(process.execPath, ["node_modules/typescript/bin/tsc", "--noEmit", "--strict", "--skipLibCheck", "false", "--module", "NodeNext", "--moduleResolution", "NodeNext", "--target", "ES2022", "consumer.ts"], consumer, `${adapter}-consumer-types`);
+    await run(process.execPath, ["node_modules/typescript/bin/tsc", "--noEmit", "--strict", "--skipLibCheck", "false", "--module", "NodeNext", "--moduleResolution", "NodeNext", "--target", "ES2022", "-p", "tsconfig.json"], consumer, `${adapter}-consumer-types`);
     if (index === 0) {
       await fs.writeFile(path.join(consumer, "wrong-sdk.test.mjs"), text.replace(exact, ' const declaredVersion="1.15.5-noosphere.3";'));
-      await run(process.execPath, ["--test", "--test-reporter=tap", "wrong-sdk.test.mjs"], consumer, "wrong-sdk-revision-rejected", true);
+      await run(process.execPath, ["--experimental-import-meta-resolve", "--test", "--test-reporter=tap", "wrong-sdk.test.mjs"], consumer, "wrong-sdk-revision-rejected", true);
     }
     qualification.consumers.push({ adapter, runtimeCases: 12, strictTypes: true, zod: "4.6.7", toml: "5.0.1", sdk: artifact.version, privateFileSdkEdge: true });
   }

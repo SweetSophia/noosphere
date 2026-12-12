@@ -34,8 +34,13 @@
   },
   "dependencies": {
     "@kilocode/plugin": "npm:@sweetsophia/noosphere-kilocode-plugin@7.3.1-noosphere.5",
-    "@kilocode/sdk": "^7.3.1",
+    "@kilocode/sdk": "7.3.1",
     "@sweetsophia/noosphere-client": "file:../noosphere-client"
+  },
+  "overrides": {
+    "@kilocode/sdk": {
+      "cross-spawn": "7.1.2"
+    }
   },
   "bundledDependencies": [
     "@sweetsophia/noosphere-client"

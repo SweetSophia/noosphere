@@ -17,12 +17,23 @@ const required = [
   'assert_no_symlink_path_components "$target" credential',
   'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  write_credentials_json "$SECRETS_FILE" true',
   'Credentials were not printed. Read the mode-0600 file above when needed.',
-  // The decision site must stay wired through the real persist/decide path.
-  'persisted_bootstrap_key="$(persist_runtime_env)"',
-  'resolve_guided_bootstrap_full_access "${API_KEY:-}" "$persisted_bootstrap_key"',
+  'persisted_key="$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_API_KEY)" || return 1',
 ];
 for (const needle of required) {
   if (!source.includes(needle)) throw new Error(`missing backend policy: ${needle}`);
+}
+// A test-mode caller cannot satisfy the production ordering check.
+const main = source.slice(source.indexOf("\nmain() {"));
+let previous = -1;
+for (const call of [
+  'resolve_guided_bootstrap_full_access "${API_KEY:-}" || exit 1',
+  'preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" || exit 1',
+  'persist_runtime_env || exit 1',
+  'route_postgres_install_transition',
+]) {
+  const at = main.indexOf(`\n${call}\n`);
+  if (at <= previous) throw new Error(`missing or out-of-order main call: ${call}`);
+  previous = at;
 }
 if (source.includes("API KEY (save this - it will not be shown again)")) {
   throw new Error("backend prints the bootstrap key by default");
@@ -95,10 +106,8 @@ if (
   exit 1
 fi
 
-# The decision must be wired through the real persist/decide path. A regression
-# that captures the persisted credential after the runtime file is written
-# would misclassify a fresh install as an upgrade, so the fixture subprocess
-# exercises the same hook main() uses instead of only the helper.
+# Exercise the same resolver and persistence functions as main(). The main
+# fixture in installer-bootstrap-preflight.test.mjs checks the rendered grant.
 fixture_root="$tmp/fixtures"
 mkdir -p "$fixture_root"
 
@@ -171,10 +180,7 @@ API_KEY=noo_fixture_fresh_key \
 
 
 # A failing runtime-secret rewrite must abort the install and leave the
-# existing runtime .env intact. Persistence now propagates every failure
-# explicitly: bash applies neither errexit nor nounset fatality inside a
-# command substitution, so an unguarded rewrite could otherwise install an
-# empty credentials file over live secrets while reporting success.
+# existing runtime .env intact even if errexit is disabled by the caller.
 p1_fixture="$fixture_root/p1-node-failure"
 p1_home="$p1_fixture/home"
 mkdir -p "$p1_home"
@@ -213,15 +219,11 @@ node - "$cap_fixture/sabotaged.sh" <<'NODE'
 const fs = require("node:fs");
 const target = process.argv[2];
 const source = fs.readFileSync(target, "utf8");
-const capture = 'persisted_bootstrap_key="$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_API_KEY)"';
-const report = `printf '%s' "$persisted_bootstrap_key"`;
-if (!source.includes(capture)) throw new Error("cannot locate capture line");
-const parts = source.split("persist_runtime_env() {");
-const segments = parts[1].split(report);
-if (segments.length < 2) throw new Error("cannot locate persist report");
-parts[1] = segments[0].replace(capture, ": # capture sabotaged to run after the write")
-  + capture + "\n  " + report + segments.slice(1).join(report);
-fs.writeFileSync(target, parts.join("persist_runtime_env() {"));
+const resolve = '  resolve_guided_bootstrap_full_access "${API_KEY:-}" || exit 1';
+const persist = "  persist_runtime_env || exit 1";
+const calls = [resolve, persist].join("\n");
+if (!source.includes(calls)) throw new Error("cannot locate test-mode calls");
+fs.writeFileSync(target, source.replace(calls, [persist, resolve].join("\n")));
 NODE
 if ! API_KEY=noo_cap_fresh NOOSPHERE_HOME="$cap_home" \
   NOOSPHERE_INSTALLER_TEST_MODE=bootstrap-full-access \
@@ -408,8 +410,55 @@ for secret_name in \
   fi
 done
 grep -q '^INSTALLER_SAFE_MARKER=preserved$' "$tmp/openclaw.env"
+
+# The launcher stays in the invocation directory while the backend changes
+# to the Compose project. All probes and writes must keep using the same files.
+(
+  backend_path=$(realpath "$backend")
+  mkdir -m 755 "$tmp/caller"
+  cd "$tmp/caller"
+  mkdir -m 700 project secrets
+  NOOSPHERE_HOME=project
+  NOOSPHERE_CREDENTIALS_FILE=./keys.json
+  NOOSPHERE_INSTALL_OPENCLAW=true
+  OPENCLAW_SECRETS_DIR=secrets
+  NOOSPHERE_SECRETS_FILE=./secrets/runtime.json
+  source "$backend_path"
+  API_KEY="noo_fixture_$(fixture_value)"
+  printf '{"apiKey":"%s"}\n' "$safe_existing" > keys.json
+  chmod 600 keys.json
+  printf '{}\n' > secrets/runtime.json
+  before=$(read_integration_credentials hashes)
+  cd "$NOOSPHERE_HOME"
+  [[ $(read_integration_credentials hashes) == "$before" ]] || {
+    echo 'credential digests changed after entering the Compose directory' >&2
+    exit 1
+  }
+  : > "$FAKE_CURL_CALLS"
+  existing=$(read_integration_credentials default)
+  INTEGRATION_API_KEY=$(PATH="$tmp/fake-bin:$PATH" FAKE_CURL_MODE=reuse \
+    select_scoped_integration_key "$existing" default)
+  [[ "$INTEGRATION_API_KEY" == "$safe_existing" ]]
+  if grep -q '^POST .*/api/keys$' "$FAKE_CURL_CALLS"; then exit 1; fi
+  write_credentials_json "$NOOSPHERE_CREDENTIALS_FILE"
+  write_credentials_json "$SECRETS_FILE" true false
+  [[ $(json_get ../keys.json apiKey) == "$safe_existing" ]]
+  [[ $(json_get ../secrets/runtime.json apiKey) == "$safe_existing" ]]
+  [[ ! -e keys.json && ! -e secrets/runtime.json ]]
+  [[ $(stat -c '%a' ..) == 755 && $(stat -c '%a' ../keys.json) == 600 ]]
+  cd ..
+  ln -s secrets linked
+  if write_credentials_json "$PWD/linked/../other.json" >"$tmp/link-parent.out" 2>&1; then exit 1; fi
+  grep -q 'Refusing symlinked credential path component' "$tmp/link-parent.out"
+  mkdir -m 777 shared
+  if write_credentials_json "$PWD/shared/other.json" >"$tmp/shared-parent.out" 2>&1; then exit 1; fi
+  grep -q 'without group or public write access' "$tmp/shared-parent.out"
+  [[ ! -e other.json && ! -e shared/other.json && $(stat -c '%a' shared) == 777 ]]
+)
+
 preserved_key="noo_fixture_$(fixture_value)"
-mkdir -p "$tmp/user"
+NOOSPHERE_HOME="$tmp/user"
+mkdir -m 755 "$NOOSPHERE_HOME"
 PRESERVED_KEY="$preserved_key" CREDENTIALS_USER="$tmp/user/credentials.json" node -e '
   require("node:fs").writeFileSync(process.env.CREDENTIALS_USER, JSON.stringify({
     integrationApiKeys: { hermes: process.env.PRESERVED_KEY },
@@ -442,6 +491,36 @@ done
 for file in "$tmp/user/credentials.json" "$tmp/runtime/noosphere-memory.json"; do
   test "$(stat -c '%a' "$file")" = 600
 done
+
+# Read the same key that is about to be passed to the HTTP probes. A broken
+# OpenClaw output must fail before key creation, even when the primary file works.
+(
+  NOOSPHERE_CREDENTIALS_FILE="$tmp/user/credentials.json"
+  NOOSPHERE_INSTALL_OPENCLAW=true
+  SECRETS_FILE="$tmp/runtime/noosphere-memory.json"
+  [[ $(read_integration_credentials default) == "$INTEGRATION_API_KEY" ]]
+  # A directory can become read-only after the initial check. The read just
+  # before provisioning must notice the change and return no key to the caller.
+  if (( EUID != 0 )); then
+    chmod 500 "$tmp/runtime"
+    if read_integration_credentials default >"$tmp/locked.out" 2>"$tmp/locked.err"; then exit 1; fi
+    test ! -s "$tmp/locked.out"
+    grep -q 'cannot create a temporary credential file' "$tmp/locked.err"
+    test "$(stat -c '%a' "$tmp/runtime")" = 500
+    chmod 700 "$tmp/runtime"
+  fi
+  printf '%s\n' '{"apiKey":"private_fixture_value",' > "$SECRETS_FILE"
+  cp "$SECRETS_FILE" "$tmp/original-malformed"
+  if read_integration_credentials default >"$tmp/bad-default.out" 2>"$tmp/bad-default.err"; then exit 1; fi
+  test ! -s "$tmp/bad-default.out"
+  grep -q 'OpenClaw secret file' "$tmp/bad-default.err"
+  if write_credentials_json "$SECRETS_FILE" true false >"$tmp/bad-write.out" 2>&1; then exit 1; fi
+  cmp "$tmp/original-malformed" "$SECRETS_FILE"
+  if grep -Fq private_fixture_value "$tmp/bad-default.err" "$tmp/bad-write.out"; then exit 1; fi
+  NOOSPHERE_INSTALL_OPENCLAW=false
+  [[ $(read_integration_credentials default) == "$INTEGRATION_API_KEY" ]]
+  if compgen -G "$tmp/runtime/.credentials.*" || compgen -G "$tmp/user/.credentials.*"; then exit 1; fi
+)
 
 mkdir -p "$tmp/credential-parent-target"
 printf '%s\n' 'CREDENTIAL_SENTINEL=yes' > "$tmp/credential-parent-target/sentinel"
@@ -512,19 +591,19 @@ cp "$backend" "$tmp/full-access-sabotaged.sh"
 SABOTAGED_BACKEND="$tmp/full-access-sabotaged.sh" node <<'NODE'
 const fs = require("node:fs");
 const source = fs.readFileSync(process.env.SABOTAGED_BACKEND, "utf8");
-const guarded = 'resolve_guided_bootstrap_full_access "${API_KEY:-}" "$persisted_bootstrap_key"';
-if (!source.includes(guarded)) throw new Error("cannot locate full-access sabotage target");
-// The decision needle appears at the main call site and in the regression
-// hook; a constant must replace both so the suite fails at the policy check.
+const guarded = 'resolve_guided_bootstrap_full_access "${API_KEY:-}" || exit 1';
+const main = source.indexOf("\nmain() {");
+if (main < 0 || !source.slice(main).includes(guarded)) throw new Error("cannot locate main call");
+// Leave the test-mode branch intact. Only the main-path check should catch it.
 fs.writeFileSync(
   process.env.SABOTAGED_BACKEND,
-  source.split(guarded).join("BOOTSTRAP_FULL_ACCESS=true"),
+  source.slice(0, main) + source.slice(main).replace(guarded, "BOOTSTRAP_FULL_ACCESS=true"),
 );
 NODE
 if INSTALLER_TEST_CONTROL_CHILD=true "$0" "$tmp/full-access-sabotaged.sh" >"$tmp/full-access-control.out" 2>&1; then
   echo 'constant guided full-access call-site sabotage unexpectedly passed' >&2
   exit 1
 fi
-grep -qF 'missing backend policy: resolve_guided_bootstrap_full_access "${API_KEY:-}" "$persisted_bootstrap_key"' "$tmp/full-access-control.out"
+grep -qF 'missing or out-of-order main call: resolve_guided_bootstrap_full_access' "$tmp/full-access-control.out"
 
 printf 'installer_backend_tests=GREEN core_mode_guard=yes credential_modes=0700/0600 scoped_keys=yes read_key_rejected=yes transport_rotation=blocked local_bootstrap_destination=yes article_floor=preserved proxy_bypass=yes secret_argv=clean child_env=clean credential_parent_symlink=blocked full_access_fixture=yes call_site_sabotage=red sabotage=red\n'

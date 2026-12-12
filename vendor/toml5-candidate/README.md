@@ -10,7 +10,28 @@ coordinated adapter release. See [RELEASE.md](RELEASE.md).
 
 ## Active dependency path
 
-### Current candidate pins (2026-10-24)
+### Adapter packaging for cross-spawn (2026-12-12)
+
+The host SDKs pin cross-spawn 7.0.6. Source installs override only that edge.
+For release builds, use `pack-adapter.mjs` as in the npm workflow. Plain
+`npm pack` in the adapter directory is only a build check.
+
+The packer stages the locked plugin and its matching SDK together with the
+private client. It copies their compiled files, includes the MIT notices and
+marks the staged SDK private with a direct dependency on cross-spawn 7.1.2.
+Keeping the plugin next to the SDK prevents npm from installing a second
+upstream SDK for a hoisted plugin. The adapter declares Zod, Effect and
+cross-spawn directly so the first consumer lock includes all external packages
+needed for `npm ci`. The shipped manifest contains no overrides or local paths.
+
+`public-consumers.mjs` checks the installed files and lock after a fresh
+install and reinstall. It verifies the SDK's own cross-spawn resolution, checks
+the public adapter types against the bundled plugin declarations, and runs the
+existing runtime checks and low-threshold audit. The historical TOML proposal
+keeps its original packaging. A new coordinated adapter release is required
+for users to receive the updated graph.
+
+### Zod dependency pins (2026-10-24)
 
 The active adapter manifests in this candidate select the Zod-patched SDK
 revisions published on 2026-10-24:
@@ -68,8 +89,8 @@ install and was rejected rather than bypassing that gate.
   fresh public-registry consumers. It never replaces active manifests with the
   historical proposals.
 - `pack-adapter.mjs`: packs an already-built source adapter through isolated
-  staging. It preserves source manifests, takes the private client's actual npm
-  package contents, and changes only the staged client edge to its exact version.
+  staging. It preserves source manifests and includes the private client's actual
+  npm package contents. See the active packaging rules above for the host SDKs.
 - `host-probe.mjs`: probes tool registration and JSON-schema conversion through
   an actual host server. Run only inside the isolated container described below.
 - `public-consumers.mjs`: installs the active adapters' exact tarballs into fresh

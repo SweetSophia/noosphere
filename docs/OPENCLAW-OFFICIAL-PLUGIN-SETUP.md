@@ -69,8 +69,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 824464d1936be2aa97cf4bbd574f5f32cdf165ae
-# Expected SHA-256: 9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3
+# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
+# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -78,10 +78,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5269de0467b812a48a229afa23dde1d837078d0fd9937e11bb82a8d1d1675bb1' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
 )
 ```
@@ -97,7 +97,7 @@ The installer:
 6. Releases that lock descriptor and runs the existing-volume transition under a collected transient user-systemd unit. The controller owns the offline restore rehearsal, candidate publication, Compose `init` dependency, writer authorization, app activation, and full verification. If interrupted, rerunning the same installer command resumes the durable controller state before touching its bound inputs.
 7. For a new database, durably claims the still-absent named volume, creates it with provenance labels, then starts PostgreSQL and Redis on the rehearsed candidate.
 8. Runs Prisma migrations through `docker/migrate-or-baseline.mjs`.
-9. Runs repeatable bootstrap through `docker/bootstrap.mjs` using the same persisted administrator/bootstrap credentials. The guided init service explicitly opts in to `NOOSPHERE_BOOTSTRAP_FULL_ACCESS=true` for a new dedicated ADMIN bootstrap key; integration keys remain public-only WRITE credentials. Reused API keys are never widened or reactivated, and an incompatible existing bootstrap credential stops provisioning rather than gaining authority.
+9. Runs repeatable bootstrap through `docker/bootstrap.mjs`. Guided init requests full scope for a new dedicated ADMIN bootstrap key and preserves the scope of any reused key. See [bootstrap credential recovery](#existing-bootstrap-key-lacks-global-management-authority).
 10. Finalizes new-install provenance before starting Noosphere (or validates completed switch evidence), then runs full deployment verification.
 11. Writes `~/.openclaw/secrets/noosphere-memory.json`.
 12. Installs or updates `noosphere-memory` in OpenClaw.
@@ -132,6 +132,7 @@ Set these environment variables before running the installer when you need non-d
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NOOSPHERE_HOME` | `~/.noosphere` | Runtime directory for Compose files and `.env`. |
+| `NOOSPHERE_CREDENTIALS_FILE` | `${NOOSPHERE_HOME}/credentials.json` | Protected installer credentials. In the next installer release, relative host paths resolve from the launch directory. |
 | `NOOSPHERE_PORT` | `6578` | Localhost port exposed by the app. |
 | `NOOSPHERE_VERSION` | `1.15.3` (or persisted value on rerun) | GHCR image tag. |
 | `NOOSPHERE_IMAGE` | `ghcr.io/sweetsophia/noosphere:${NOOSPHERE_VERSION}` | Full image reference override. |
@@ -144,7 +145,7 @@ Set these environment variables before running the installer when you need non-d
 | `BIND_ADDRESS` | derived from `APP_URL` host (if a valid IP) or `127.0.0.1` | Docker port binding address. Set explicitly to override the derived value (e.g., `0.0.0.0` to bind all interfaces, or `127.0.0.1` to force localhost regardless of `APP_URL`). |
 | `NOOSPHERE_ADMIN_PASSWORD_RESET` | `false` | Forwarded into the generated `.env`; set to `true` only when intentionally rotating an existing bootstrap admin password. |
 | `NOOSPHERE_FORCE_ADMIN` | `false` | Forwarded into the generated `.env`; set to `true` to re-assert the ADMIN role on the existing bootstrap admin account without rotating its password. |
-| `NOOSPHERE_BOOTSTRAP_FULL_ACCESS` | `false` for direct Compose; explicit `true` in guided init | Gives a newly inserted dedicated ADMIN bootstrap key literal `*` scope. Existing API-key scopes, permissions, revocation and principal binding are preserved; incompatible reuse fails instead of escalating. Does not grant full scope to integration keys. |
+| `NOOSPHERE_BOOTSTRAP_FULL_ACCESS` | `false` in direct Compose. Guided init defaults to `true` for a new bootstrap key and `false` when reusing the persisted key. | Gives a newly inserted dedicated ADMIN bootstrap key literal `*` scope. Existing key grants and principal bindings are preserved. For override and reuse rules, see [explicit bootstrap full access](INSTALLATION.md#explicit-bootstrap-full-access). |
 | `NOOSPHERE_BOOTSTRAP_SECRETS_FILE` | `/tmp/noosphere-bootstrap-secrets/secrets.json` | Container path where bootstrap writes any auto-generated admin/API credentials with mode `0600` inside a `0700` parent directory; logs include only this path, not the secret values. Use `/app/uploads/bootstrap-secrets/secrets.json` to persist the file in the uploads volume. Paths directly under shared directories such as `/tmp` or `/app/uploads` are rejected. |
 | `NOOSPHERE_PLUGIN_SPEC` | `npm:@sweetsophia/openclaw-noosphere-memory@1.15.3` (published 1.15.3 package) | Plugin install spec. Useful for testing local tarballs. |
 | `OPENCLAW_SECRETS_DIR` | `~/.openclaw/secrets` | OpenClaw secret directory. |
@@ -459,8 +460,8 @@ curl -s https://<host>/api/memory/status \
 Use the guarded installer for upgrades as well as first-time setup:
 
 ```bash
-# Installer commit: 824464d1936be2aa97cf4bbd574f5f32cdf165ae
-# Expected SHA-256: 9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3
+# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
+# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -468,10 +469,10 @@ Use the guarded installer for upgrades as well as first-time setup:
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5269de0467b812a48a229afa23dde1d837078d0fd9937e11bb82a8d1d1675bb1' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
   openclaw noosphere doctor
 )
@@ -590,20 +591,17 @@ Do not paste real keys or full secret files into issue comments, chats, terminal
 
 ### Existing bootstrap key lacks global-management authority
 
-The key-management gate requires ADMIN permission **and** literal `"*"` content
-scope. Guided initialization explicitly provisions this only for its new,
-dedicated bootstrap credential. Existing scoped/READ/WRITE credentials are not
-upgraded, revoked credentials are not revived, and agent-bound credentials are
-not repurposed. A full-access request with an incompatible existing key fails
-and rolls back bootstrap changes.
+Guided upgrades can reuse an active scoped bootstrap key and valid integration
+keys. If an integration key needs to be created, the bootstrap key must have
+ADMIN permission and literal `"*"` content scope. If Noosphere returns HTTP 403
+during key creation, check the bootstrap key's authority. Bootstrap rejects a
+revoked key and rolls back if an explicit full-access request conflicts with an
+existing key's grants or principal binding.
 
-Replace `NOOSPHERE_BOOTSTRAP_API_KEY` in the protected runtime `.env` with a new
-dedicated credential before retrying, or deliberately review access in the human
-ADMIN console. Preserve the old scoped key; a temporary process override alone
-does not replace the persisted assignment. Do not add wildcard scope automatically
-to old integration keys. The per-tool credentials still use WRITE with `allowedScopes: []`; the
-bootstrap credential stays out of plugin/tool configuration. The direct Compose
-option defaults to `false` and affects newly created keys only.
+Follow the [bootstrap credential recovery steps](INSTALLATION.md#credentials) to
+persist a replacement and request full access when provisioning a new dedicated
+key. Per-tool credentials remain WRITE with `allowedScopes: []`. The bootstrap
+credential stays out of plugin and tool configuration.
 
 ### Installer stops after bootstrap starts
 
@@ -618,8 +616,8 @@ then the install did not complete. A healthy run must continue with `Bootstrap c
 First use the reviewed installer revision and verify its checksum before execution:
 
 ```bash
-# Installer commit: 824464d1936be2aa97cf4bbd574f5f32cdf165ae
-# Expected SHA-256: 9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3
+# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
+# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -627,10 +625,10 @@ First use the reviewed installer revision and verify its checksum before executi
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/824464d1936be2aa97cf4bbd574f5f32cdf165ae/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5269de0467b812a48a229afa23dde1d837078d0fd9937e11bb82a8d1d1675bb1' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
 )
 ```

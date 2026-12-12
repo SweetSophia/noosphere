@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Check bootstrap and selected integration credentials against the running
+  managed database before starting a guided upgrade. Report revoked credentials
+  and missing key-management authority before the installer stops the app.
+  Recheck after the image pull and after shutdown. If the check fails during
+  shutdown, try to restart the original container before applying any migrations.
+- Update the root dependency graph and MCP lockfile for new audit advisories.
+  Bundle the matching OpenCode and Kilo plugin and SDK pairs in adapter tarballs
+  so clean npm installs resolve cross-spawn 7.1.2.
+- Preserve the disk-budget diagnostic when the TOML qualification test runner
+  exits before writing its first trace entry.
+
 ### Changed
 - Bound the hybrid worker's retained Docker diagnostics in the repository Compose
   templates (`docker-compose.yml` and `docker-compose.noosphere.yml`) with a

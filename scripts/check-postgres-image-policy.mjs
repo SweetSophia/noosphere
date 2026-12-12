@@ -15,10 +15,10 @@ const verifyReleaseArtifacts = process.argv.includes("--verify-release-assets");
 const verifyReleaseFiles = process.argv.includes("--verify-release-files");
 const releaseRoot = resolve(process.cwd());
 const immutableHelperRef = "9da4af0a7b2275aa91eecd102095e0e470bbb0e3";
-const guidedInstallerRef = "824464d1936be2aa97cf4bbd574f5f32cdf165ae";
-const guidedInstallerSha256 = "9aa72c134bf739bebd6451e06884057a48fd2f0351176860a2703cc93743baa3";
-const guidedBackendRef = "824464d1936be2aa97cf4bbd574f5f32cdf165ae";
-const guidedBackendSha256 = "5269de0467b812a48a229afa23dde1d837078d0fd9937e11bb82a8d1d1675bb1";
+const guidedInstallerRef = "cb067672a875ec168878cce689b3e64d06a724b5";
+const guidedInstallerSha256 = "e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257";
+const guidedBackendRef = "cb067672a875ec168878cce689b3e64d06a724b5";
+const guidedBackendSha256 = "7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a";
 const publishedFallbackRef = "d0cef60aad8a0f5dea8ed4d2dc2e6f93629dab29";
 const publishedFallbackSha256 = "04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952";
 const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noosphere";
@@ -700,6 +700,7 @@ const completeControllerCompletion = completeReconciliation.indexOf(
 );
 const existingSwitchBlock = transitionRoute.indexOf('if [[ "$existing_switch_required" == true ]]');
 const candidatePull = transitionRoute.indexOf('-f "$POSTGRES_CONTROLLER_CANDIDATE" pull');
+const controllerCredentialCheck = transitionRoute.indexOf('preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" || return 1');
 const controllerRoleProvisioning = transitionRoute.indexOf(
   'provision_existing_postgres_roles_for_controller "$docker_host" "$docker_path"',
 );
@@ -761,11 +762,9 @@ const earlyControllerReconciliation = installer.indexOf(
 // Runtime-secret writes go through persist_runtime_env since the guided
 // full-access fix; a direct ensure_runtime_env_secret call in main() is still
 // treated as a write site so the ordering invariant keeps covering both.
-const runtimeSecretWriteMarkers = ["$(persist_runtime_env)", "ensure_runtime_env_secret "];
-const writeOffsets = runtimeSecretWriteMarkers.map((marker) => installer.indexOf(marker, installerMain));
-const firstRuntimeSecretWrite = writeOffsets.some((at) => at === -1)
-  ? Math.max(...writeOffsets)
-  : Math.min(...writeOffsets);
+const runtimeSecretWriteMarkers = ["\npersist_runtime_env ", "$(persist_runtime_env)", "ensure_runtime_env_secret "];
+const writeOffsets = runtimeSecretWriteMarkers.map((marker) => installer.indexOf(marker, installerMain)).filter((at) => at >= 0);
+const firstRuntimeSecretWrite = writeOffsets.length ? Math.min(...writeOffsets) : -1;
 expect(
   installer.includes("assert_installer_owned_regular_file \"$POSTGRES_CONTROLLER_STATE\"") &&
     installer.includes(".guardJournalEvidence.sha256") &&
@@ -808,7 +807,8 @@ expect(
   candidateGateTemplate >= 0 &&
     existingSwitchBlock >= 0 &&
     candidatePull > existingSwitchBlock &&
-    controllerRoleProvisioning > candidatePull &&
+    controllerCredentialCheck > candidatePull &&
+    controllerRoleProvisioning > controllerCredentialCheck &&
     controllerManifest > controllerRoleProvisioning &&
     controllerExecution > controllerManifest &&
     newInstallBlock > controllerExecution &&
@@ -910,13 +910,12 @@ expect(
   "controller completion must still stop the app and run idempotent schema/bootstrap work before final activation",
 );
 expect(
-  installer.includes(`if docker inspect noosphere-openclaw-app >/dev/null 2>&1 &&
-   [[ "$(docker inspect noosphere-openclaw-app --format '{{.State.Running}}')" == true ]]; then
+  installer.slice(mainTransitionRouteCall, mainDatabaseHealthy).includes(`  preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" "$db_id" || exit 1
   echo "Stopping Noosphere app before schema/bootstrap work..."
-  docker stop --time 60 noosphere-openclaw-app >/dev/null
-fi
-echo "Starting Noosphere at \${APP_URL}..."`),
-  "install-openclaw.sh must stop a running app before direct schema/bootstrap work",
+  docker stop --time 60 "$app_id" >/dev/null || exit 1`) &&
+    installer.slice(mainStopBeforeBootstrap, mainDatabaseHealthy).includes(`  verify_stopped_upgrade_pair "$app_id" "$db_id" || exit 1
+  if ! preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" "$db_id"; then`),
+  "install-openclaw.sh must recheck the credentials around the managed app stop before direct schema/bootstrap work",
 );
 expect(
   installer.includes(`local -a systemd_args=()

@@ -26,8 +26,13 @@
   },
   "dependencies": {
     "@opencode-ai/plugin": "npm:@sweetsophia/noosphere-opencode-plugin@1.15.5-noosphere.4",
-    "@opencode-ai/sdk": "^1.14.18",
+    "@opencode-ai/sdk": "1.15.5",
     "@sweetsophia/noosphere-client": "file:../noosphere-client"
+  },
+  "overrides": {
+    "@opencode-ai/sdk": {
+      "cross-spawn": "7.1.2"
+    }
   },
   "bundledDependencies": [
     "@sweetsophia/noosphere-client"

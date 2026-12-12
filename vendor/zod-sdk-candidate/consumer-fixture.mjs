@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 
-// The shared shipping fixture binds a public alias. This deliberately private
-// SDK prototype must bind its exact local archive instead, without dropping any
-// of the shared runtime, Zod, Effect, TOML, no-override or host-contract checks.
+// The builder uses the verified local archive. npm requires a portable alias
+// for the bundled plugin. qualify.mjs also compares installed bytes to that archive.
 export function bindLocalSdkFixture(source, artifact, sdkReference) {
-  assert.ok(sdkReference.startsWith("file:"), "SDK prototype requires its exact private archive edge");
+  assert.ok(sdkReference.startsWith("file:/") && sdkReference.endsWith(`/${artifact.archive}`),
+    "SDK prototype requires its exact private archive edge");
   const escapedName = artifact.name.replaceAll("/", "\\/");
   const original = ` assert.match(declaredPlugin,/^npm:${escapedName}@/);\n const declaredVersion=declaredPlugin.slice(declaredPlugin.lastIndexOf("@")+1);`;
   assert.equal(source.split(original).length, 2, "SDK fixture oracle drift");
   const versionBinding = ` const declaredVersion=${JSON.stringify(artifact.version)};`;
   const replacement = [
-    ` assert.equal(declaredPlugin, ${JSON.stringify(sdkReference)});`, versionBinding,
+    ` assert.equal(declaredPlugin, ${JSON.stringify(`npm:${artifact.name}@${artifact.version}`)});`, versionBinding,
     ` assert.equal(parent.name, ${JSON.stringify(artifact.name)});`,
     ` assert.equal(parent.dependencies.zod, ${JSON.stringify(artifact.zod)});`,
     ` assert.equal(pluginRequire("zod/package.json").version, ${JSON.stringify(artifact.zod)});`,

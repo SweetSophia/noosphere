@@ -93,6 +93,12 @@ async function inspectHostInstallation() {
   assert.equal(manifest.name, adapterName);
   const { dir: sdkDir, manifest: sdk } = await resolvedDependency(dir, sdkName, packagesRoot);
   assert.equal(sdk.name, maintainedSdkName);
+  const hostSdkName = host === 'opencode' ? '@opencode-ai/sdk' : '@kilocode/sdk';
+  const { dir: hostSdkDir, manifest: hostSdk } = await resolvedDependency(sdkDir, hostSdkName, packagesRoot);
+  assert.equal(hostSdk.version, sdk.dependencies[hostSdkName]);
+  assert.equal(hostSdk.dependencies['cross-spawn'], '7.1.2');
+  const { manifest: spawnDependency } = await resolvedDependency(hostSdkDir, 'cross-spawn', packagesRoot);
+  assert.equal(spawnDependency.version, '7.1.2');
   assert.match(sdk.dependencies.effect, /^npm:@sweetsophia\/noosphere-effect@/);
   const { dir: effectDir, manifest: effect } = await resolvedDependency(sdkDir, 'effect', packagesRoot);
   assert.equal(effect.name, '@sweetsophia/noosphere-effect');
@@ -100,7 +106,7 @@ async function inspectHostInstallation() {
   const { manifest: toml } = await resolvedDependency(effectDir, 'toml', packagesRoot);
   assert.equal(toml.name, 'toml');
   assert.equal(toml.version, '5.0.1');
-  return { directory: dir, adapter: manifest.version, sdk: sdk.version, effect: effect.version, toml: toml.version };
+  return { directory: dir, adapter: manifest.version, sdk: sdk.version, effect: effect.version, toml: toml.version, crossSpawn: spawnDependency.version };
 }
 
 let logs = '';
