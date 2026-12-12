@@ -39,8 +39,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 109128a0753a9aeebb89075f831ae7744ccda5f5
-# Expected SHA-256: 7ab24bcd8ab5ffcaaec299aa74f4931a0b5ce4530534f1d62c6a1381438c98f7
+# Installer commit: 5edd86a4f702b76f57a249bb48bbd884af1d76a8
+# Expected SHA-256: bec44115435ece549f53d4df8b1caf775facd5d01cad4c06329872977fc936c9
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -48,10 +48,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/109128a0753a9aeebb89075f831ae7744ccda5f5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/109128a0753a9aeebb89075f831ae7744ccda5f5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '7ab24bcd8ab5ffcaaec299aa74f4931a0b5ce4530534f1d62c6a1381438c98f7' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '1514d2b935b33e91d378cd5b48b46c3b29fc4007566caa418360ada2f3868f22' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5edd86a4f702b76f57a249bb48bbd884af1d76a8/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5edd86a4f702b76f57a249bb48bbd884af1d76a8/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'bec44115435ece549f53d4df8b1caf775facd5d01cad4c06329872977fc936c9' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '18a8e0bdf64ea412b52dd87a181730351d162ce1f6b569e806e77e0b3808d1c9' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
 )
 ```

@@ -15,10 +15,10 @@ const verifyReleaseArtifacts = process.argv.includes("--verify-release-assets");
 const verifyReleaseFiles = process.argv.includes("--verify-release-files");
 const releaseRoot = resolve(process.cwd());
 const immutableHelperRef = "9da4af0a7b2275aa91eecd102095e0e470bbb0e3";
-const guidedInstallerRef = "109128a0753a9aeebb89075f831ae7744ccda5f5";
-const guidedInstallerSha256 = "7ab24bcd8ab5ffcaaec299aa74f4931a0b5ce4530534f1d62c6a1381438c98f7";
-const guidedBackendRef = "109128a0753a9aeebb89075f831ae7744ccda5f5";
-const guidedBackendSha256 = "1514d2b935b33e91d378cd5b48b46c3b29fc4007566caa418360ada2f3868f22";
+const guidedInstallerRef = "5edd86a4f702b76f57a249bb48bbd884af1d76a8";
+const guidedInstallerSha256 = "bec44115435ece549f53d4df8b1caf775facd5d01cad4c06329872977fc936c9";
+const guidedBackendRef = "5edd86a4f702b76f57a249bb48bbd884af1d76a8";
+const guidedBackendSha256 = "18a8e0bdf64ea412b52dd87a181730351d162ce1f6b569e806e77e0b3808d1c9";
 const publishedFallbackRef = "d0cef60aad8a0f5dea8ed4d2dc2e6f93629dab29";
 const publishedFallbackSha256 = "04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952";
 const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noosphere";
@@ -700,6 +700,7 @@ const completeControllerCompletion = completeReconciliation.indexOf(
 );
 const existingSwitchBlock = transitionRoute.indexOf('if [[ "$existing_switch_required" == true ]]');
 const candidatePull = transitionRoute.indexOf('-f "$POSTGRES_CONTROLLER_CANDIDATE" pull');
+const controllerCredentialCheck = transitionRoute.indexOf('preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" || return 1');
 const controllerRoleProvisioning = transitionRoute.indexOf(
   'provision_existing_postgres_roles_for_controller "$docker_host" "$docker_path"',
 );
@@ -806,7 +807,8 @@ expect(
   candidateGateTemplate >= 0 &&
     existingSwitchBlock >= 0 &&
     candidatePull > existingSwitchBlock &&
-    controllerRoleProvisioning > candidatePull &&
+    controllerCredentialCheck > candidatePull &&
+    controllerRoleProvisioning > controllerCredentialCheck &&
     controllerManifest > controllerRoleProvisioning &&
     controllerExecution > controllerManifest &&
     newInstallBlock > controllerExecution &&

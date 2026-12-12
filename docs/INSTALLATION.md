@@ -102,10 +102,18 @@ integration key stops the upgrade before shutdown. If the app is running and
 the database check cannot run, restore database health before retrying. An
 interrupted database transition resumes through the existing recovery procedure.
 
-The installer pulls images while the app is running and repeats the check just
-before and after stopping the managed app. If a change during shutdown causes
-the second check to fail, it aborts before updating the database and tries to
-restart the same app container against the same running database. Verify app
+Repair any unreadable or malformed credential JSON or invalid default integration
+key before retrying. A missing file is allowed on a new install.
+
+On the first PostgreSQL image switch, the installer checks credentials again
+after pulling the candidate and before handing control to the transition
+controller. The controller can replace both containers and has its own
+[recovery procedure](POSTGRES-PGVECTOR-COMPOSE-UPGRADE.md).
+
+For the later schema and bootstrap step, the installer pulls images before
+stopping the app and checks credentials immediately before and after that stop.
+If the latter check fails, it aborts before migration and tries to restart only
+the app container it just stopped against the same running database. Verify app
 health before retrying. If either container changed, inspect the stack before
 restoring service manually. Keep other writers and direct database edits paused
 during the upgrade. Bootstrap still validates the credential during init.
@@ -167,10 +175,10 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/109128a0753a9aeebb89075f831ae7744ccda5f5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/109128a0753a9aeebb89075f831ae7744ccda5f5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '7ab24bcd8ab5ffcaaec299aa74f4931a0b5ce4530534f1d62c6a1381438c98f7' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '1514d2b935b33e91d378cd5b48b46c3b29fc4007566caa418360ada2f3868f22' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5edd86a4f702b76f57a249bb48bbd884af1d76a8/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5edd86a4f702b76f57a249bb48bbd884af1d76a8/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'bec44115435ece549f53d4df8b1caf775facd5d01cad4c06329872977fc936c9' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '18a8e0bdf64ea412b52dd87a181730351d162ce1f6b569e806e77e0b3808d1c9' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer"
 )
 ```
