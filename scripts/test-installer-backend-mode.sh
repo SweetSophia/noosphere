@@ -445,6 +445,25 @@ for file in "$tmp/user/credentials.json" "$tmp/runtime/noosphere-memory.json"; d
   test "$(stat -c '%a' "$file")" = 600
 done
 
+# Read the same key that is about to be passed to the HTTP probes. A broken
+# OpenClaw output must fail before key creation, even when the primary file works.
+(
+  NOOSPHERE_CREDENTIALS_FILE="$tmp/user/credentials.json"
+  NOOSPHERE_INSTALL_OPENCLAW=true
+  SECRETS_FILE="$tmp/runtime/noosphere-memory.json"
+  [[ $(read_integration_credentials default) == "$INTEGRATION_API_KEY" ]]
+  printf '%s\n' '{"apiKey":"private_fixture_value",' > "$SECRETS_FILE"
+  cp "$SECRETS_FILE" "$tmp/original-malformed"
+  if read_integration_credentials default >"$tmp/bad-default.out" 2>"$tmp/bad-default.err"; then exit 1; fi
+  test ! -s "$tmp/bad-default.out"
+  grep -q 'OpenClaw secret file' "$tmp/bad-default.err"
+  if write_credentials_json "$SECRETS_FILE" true false >"$tmp/bad-write.out" 2>&1; then exit 1; fi
+  cmp "$tmp/original-malformed" "$SECRETS_FILE"
+  if grep -Fq private_fixture_value "$tmp/bad-default.err" "$tmp/bad-write.out"; then exit 1; fi
+  NOOSPHERE_INSTALL_OPENCLAW=false
+  [[ $(read_integration_credentials default) == "$INTEGRATION_API_KEY" ]]
+)
+
 mkdir -p "$tmp/credential-parent-target"
 printf '%s\n' 'CREDENTIAL_SENTINEL=yes' > "$tmp/credential-parent-target/sentinel"
 ln -s "$tmp/credential-parent-target" "$tmp/credential-parent-link"

@@ -535,6 +535,14 @@ test_existing_upgrade_routes_through_controller() (
   : > "$POSTGRES_CONTROLLER_CANDIDATE"
 
   assert_postgres_controller_bootstrap_node() { printf 'bootstrap\n' >> "$trace"; }
+  BOOTSTRAP_FULL_ACCESS=false
+  preflight_bootstrap_credential() {
+    [[ $1 == false ]] || fail 'wrong bootstrap policy for controller handoff'
+    grep -F -- "-f $POSTGRES_CONTROLLER_CANDIDATE pull" "$fixture/docker.log" >/dev/null ||
+      fail 'controller credential check must follow the pull'
+    printf 'check\n' >> "$trace"
+    [[ $credential_valid == true ]]
+  }
   resolve_local_docker_endpoint() { printf 'unix:///fixture/docker.sock\n'; }
   provision_existing_postgres_roles_for_controller() { printf 'provision\n' >> "$trace"; }
   write_postgres_controller_manifest() {
@@ -545,10 +553,15 @@ test_existing_upgrade_routes_through_controller() (
     chmod 0600 "$POSTGRES_CONTROLLER_MANIFEST"
   }
   run_existing_postgres_controller_transition() { printf 'controller\n' >> "$trace"; }
+  credential_valid=false
+  if route_postgres_install_transition; then fail 'invalid credentials reached the controller'; fi
+  [[ $(paste -sd, "$trace") == bootstrap,check ]]
+  : > "$trace"
+  credential_valid=true
   route_postgres_install_transition
 
   [[ "$controller_transition_completed" == true ]]
-  [[ $(paste -sd, "$trace") == bootstrap,provision,manifest,controller ]]
+  [[ $(paste -sd, "$trace") == bootstrap,check,provision,manifest,controller ]]
   grep -F -- "compose --project-directory $NOOSPHERE_HOME --env-file $NOOSPHERE_HOME/.env -f $POSTGRES_CONTROLLER_CANDIDATE pull" \
     "$fixture/docker.log" >/dev/null
 )
@@ -575,6 +588,8 @@ test_existing_upgrade_reacquires_operation_lock() (
   : > "$POSTGRES_CONTROLLER_CANDIDATE"
 
   assert_postgres_controller_bootstrap_node() { :; }
+  BOOTSTRAP_FULL_ACCESS=false
+  preflight_bootstrap_credential() { :; }
   resolve_local_docker_endpoint() { printf 'unix:///fixture/docker.sock\n'; }
   provision_existing_postgres_roles_for_controller() { :; }
   write_postgres_controller_manifest() {
@@ -622,6 +637,8 @@ test_existing_upgrade_rejects_lock_identity_change() (
   FIXTURE_DOCKER_ENDPOINT=unix:///fixture/docker.sock
 
   assert_postgres_controller_bootstrap_node() { :; }
+  BOOTSTRAP_FULL_ACCESS=false
+  preflight_bootstrap_credential() { :; }
   resolve_local_docker_endpoint() { printf '%s\n' "$FIXTURE_DOCKER_ENDPOINT"; }
   provision_existing_postgres_roles_for_controller() { :; }
   write_postgres_controller_manifest() {

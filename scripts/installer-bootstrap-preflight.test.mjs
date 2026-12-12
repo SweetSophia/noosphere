@@ -28,8 +28,10 @@ function installFixture(t, options = {}) {
   }
   const sourceCompose = "# fixture source compose\n";
   writeFileSync(path.join(root, "docker-compose.yml"), sourceCompose);
-  writeFileSync(path.join(root, "credentials.json"), JSON.stringify({
-    apiKey: defaultKey,
+  const credentialsFile = path.join(root, "credentials.json");
+  if (options.directory) mkdirSync(credentialsFile);
+  else if (!options.missing) writeFileSync(credentialsFile, options.contents ?? JSON.stringify({
+    apiKey: options.defaultKey ?? defaultKey,
     integrationApiKeys: { opencode: toolKey, kilocode: "noo_fixture_unselected" },
   }), { mode: 0o600 });
   if (!options.switchRequired) {
@@ -136,7 +138,7 @@ main
   });
   assert.ifError(result.error);
   const output = result.stdout + result.stderr;
-  for (const key of [bootstrapKey, defaultKey, toolKey]) assert.ok(!output.includes(key));
+  for (const key of [bootstrapKey, defaultKey, toolKey, "private_fixture_value"]) assert.ok(!output.includes(key));
   return {
     status: result.status,
     output,
@@ -147,6 +149,41 @@ main
     composeUnchanged: readFileSync(path.join(root, "docker-compose.yml"), "utf8") === sourceCompose,
   };
 }
+
+for (const [label, options] of [
+  ["invalid JSON", { contents: '{"apiKey":"private_fixture_value",' }],
+  ["null", { contents: "null" }], ["array", { contents: "[]" }],
+  ["number", { contents: "42" }], ["directory", { directory: true }],
+]) {
+  test(`an unusable credentials file stops an ADMIN upgrade (${label})`, (t) => {
+    const result = installFixture(t, { ...options, probe: "admin\nt" });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Bootstrap preflight: cannot read a valid credentials JSON object/);
+    assert.equal(result.trace, "");
+    assert.ok(result.composeUnchanged);
+  });
+}
+
+test("a malformed default integration key fails before the controller even with ADMIN access", (t) => {
+  const result = installFixture(t, { defaultKey: "private_fixture_value", probe: "admin\nt", switchRequired: true });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /default integration key has an unexpected format/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
+
+test("missing credentials can be provisioned by a full-scope ADMIN", (t) => {
+  const result = installFixture(t, { missing: true, probe: "admin\nt" });
+  assert.equal(result.status, 42, result.output);
+  assert.match(result.sql, /string_to_array\('-', ','\)/);
+});
+
+test("invalid credential JSON also aborts before preparing a fresh database", (t) => {
+  const result = installFixture(t, { contents: "null", database: "absent", app: "absent", switchRequired: true });
+  assert.equal(result.status, 1, result.output);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
 
 for (const switchRequired of [false, true]) {
   const boundary = switchRequired ? "transition handoff" : "app stop";

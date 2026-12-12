@@ -156,8 +156,17 @@ write_credentials_json() {
       const target = process.argv[1];
       let integrationApiKeys = {};
       const existingTarget = process.env.CREDENTIALS_EXISTING_TARGET;
-      if (existingTarget && fs.existsSync(existingTarget)) {
-        const existing = JSON.parse(fs.readFileSync(existingTarget, "utf8"));
+      let existing;
+      try {
+        existing = JSON.parse(fs.readFileSync(existingTarget, "utf8"));
+        if (!existing || typeof existing !== "object" || Array.isArray(existing)) throw new Error();
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          console.error("Cannot preserve the existing credentials JSON. Check the file before retrying.");
+          process.exit(1);
+        }
+      }
+      if (existing) {
         if (existing.integrationApiKeys && typeof existing.integrationApiKeys === "object" && !Array.isArray(existing.integrationApiKeys)) {
           integrationApiKeys = Object.fromEntries(Object.entries(existing.integrationApiKeys).filter(
             ([name, key]) => /^[a-z0-9-]+$/.test(name) && typeof key === "string" && /^noo_[A-Za-z0-9_-]+$/.test(key),
@@ -185,7 +194,7 @@ write_credentials_json() {
         });
       }
       fs.writeFileSync(target, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
-    ' "$temp"
+    ' "$temp" || { rm -f "$temp"; return 1; }
   chmod 600 "$temp"
   assert_no_symlink_path_components "$target" credential || return 1
   mv "$temp" "$target"
@@ -1193,7 +1202,8 @@ route_postgres_install_transition() {
     DOCKER_HOST="$docker_host" "$docker_path" compose \
       --project-directory "$NOOSPHERE_HOME" \
       --env-file "$NOOSPHERE_HOME/.env" \
-      -f "$POSTGRES_CONTROLLER_CANDIDATE" pull
+      -f "$POSTGRES_CONTROLLER_CANDIDATE" pull || return 1
+    preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" || return 1
     provision_existing_postgres_roles_for_controller "$docker_host" "$docker_path"
     write_postgres_controller_manifest
     run_existing_postgres_controller_transition
@@ -1581,8 +1591,59 @@ running_installer_container() {
   printf '%s' "$id"
 }
 
+# Validate every JSON document the backend will merge, even on a fresh install.
+# The default key is read again just before provisioning to avoid stale input.
+read_integration_credentials() {
+  local runtime_file=''
+  assert_no_symlink_path_components "$NOOSPHERE_CREDENTIALS_FILE" credential || return 1
+  if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
+    runtime_file=$SECRETS_FILE
+    assert_no_symlink_path_components "$runtime_file" credential || return 1
+  fi
+  BOOTSTRAP_KEY="$API_KEY" CREDENTIALS_FILE="$NOOSPHERE_CREDENTIALS_FILE" RUNTIME_FILE="$runtime_file" \
+    INSTALLER_INTEGRATIONS="${NOOSPHERE_INSTALLER_INTEGRATIONS:-}" node - "$1" <<'NODE'
+const { createHash } = require("node:crypto");
+const { lstatSync, readFileSync } = require("node:fs");
+const hash = (key) => createHash("sha256").update(key).digest("hex");
+function readCredentials(file, label) {
+  try {
+    if (!lstatSync(file).isFile()) throw new Error();
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error();
+    return data;
+  } catch (error) {
+    if (error.code === "ENOENT") return {};
+    console.error(`Bootstrap preflight: cannot read a valid credentials JSON object from ${label}. Check the file and its permissions.`);
+    process.exit(1);
+  }
+}
+const credentials = readCredentials(process.env.CREDENTIALS_FILE, "the installer credential file");
+if (process.env.RUNTIME_FILE) readCredentials(process.env.RUNTIME_FILE, "the OpenClaw secret file");
+const keyPattern = /^noo_[A-Za-z0-9_-]+$/;
+const defaultKey = credentials.apiKey === undefined ? "" : credentials.apiKey;
+if (typeof defaultKey !== "string" || (defaultKey && !keyPattern.test(defaultKey))) {
+  console.error("Bootstrap preflight: the default integration key has an unexpected format. Repair the credential file before retrying.");
+  process.exit(1);
+}
+if (process.argv[2] === "default") {
+  process.stdout.write(defaultKey);
+} else {
+  const selected = process.env.INSTALLER_INTEGRATIONS.split(",");
+  const toolKeys = [defaultKey]; // The backend ensures the default key even for --core-only.
+  for (const name of ["hermes", "opencode", "kilocode"]) {
+    if (selected.includes(name)) toolKeys.push(credentials.integrationApiKeys?.[name]);
+  }
+  const toolHashes = toolKeys.map((key) =>
+    typeof key === "string" && keyPattern.test(key) ? hash(key) : "-");
+  process.stdout.write(`${hash(process.env.BOOTSTRAP_KEY)}|${toolHashes.join(",")}`);
+}
+NODE
+}
+
 preflight_bootstrap_credential() {
   local full_access=$1 db_id=${2:-} app_id volume hashes bootstrap_hash integration_hashes result state needs_key
+  # Only send SHA-256 digests on stdin. A missing integration key is "-".
+  hashes=$(read_integration_credentials hashes) || return 1
   if [[ -z "$db_id" ]]; then
     db_id=$(running_installer_container db) || return 1
   fi
@@ -1598,26 +1659,6 @@ preflight_bootstrap_credential() {
     echo 'Bootstrap preflight: the database container does not mount noosphere_postgres_data.' >&2
     return 1
   fi
-
-  # Only send SHA-256 digests on stdin. A missing integration key is "-".
-  hashes=$(BOOTSTRAP_KEY="$API_KEY" CREDENTIALS_FILE="$NOOSPHERE_CREDENTIALS_FILE" \
-    INSTALLER_INTEGRATIONS="${NOOSPHERE_INSTALLER_INTEGRATIONS:-}" node <<'NODE'
-const { createHash } = require("node:crypto");
-const { readFileSync } = require("node:fs");
-const hash = (key) => createHash("sha256").update(key).digest("hex");
-let credentials;
-try { credentials = JSON.parse(readFileSync(process.env.CREDENTIALS_FILE, "utf8")); }
-catch { credentials = {}; } // The provisioning path treats unreadable keys as missing too.
-const selected = process.env.INSTALLER_INTEGRATIONS.split(",");
-const toolKeys = [credentials?.apiKey]; // The backend ensures the default key even for --core-only.
-for (const name of ["hermes", "opencode", "kilocode"]) {
-  if (selected.includes(name)) toolKeys.push(credentials?.integrationApiKeys?.[name]);
-}
-const toolHashes = toolKeys.map((key) =>
-  typeof key === "string" && /^noo_[A-Za-z0-9_-]+$/.test(key) ? hash(key) : "-");
-process.stdout.write(`${hash(process.env.BOOTSTRAP_KEY)}|${toolHashes.join(",")}`);
-NODE
-  ) || return 1
   IFS='|' read -r bootstrap_hash integration_hashes <<< "$hashes"
   [[ "$bootstrap_hash" =~ ^[a-f0-9]{64}$ &&
      "$integration_hashes" =~ ^([a-f0-9]{64}|-)(,([a-f0-9]{64}|-))*$ ]] || return 1
@@ -1814,7 +1855,6 @@ POSTGRES_HYBRID_WORKER_PASSWORD="${POSTGRES_HYBRID_WORKER_PASSWORD:-$(env_get_se
 NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(env_get_secret "$NOOSPHERE_HOME/.env" NEXTAUTH_SECRET)}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_ADMIN_PASSWORD)}"
 API_KEY="${API_KEY:-$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_API_KEY)}"
-EXISTING_INTEGRATION_API_KEY="$(json_get "$NOOSPHERE_CREDENTIALS_FILE" apiKey)"
 INTEGRATION_API_KEY=""
 NOOSPHERE_BOOTSTRAP_SECRETS_FILE="${NOOSPHERE_BOOTSTRAP_SECRETS_FILE:-$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_SECRETS_FILE)}"
 
@@ -2362,6 +2402,7 @@ NOOSPHERE_MIN_ARTICLES="$verify_min_articles" \
 NOOSPHERE_POSTGRES_EVIDENCE="$POSTGRES_BACKUP_DIR/noosphere_postgres_data.phase-a2b.json" \
   "$POSTGRES_VERIFY_SCRIPT"
 
+EXISTING_INTEGRATION_API_KEY=$(read_integration_credentials default) || exit 1
 INTEGRATION_API_KEY=$(select_scoped_integration_key "$EXISTING_INTEGRATION_API_KEY" default)
 write_credentials_json "$NOOSPHERE_CREDENTIALS_FILE"
 
