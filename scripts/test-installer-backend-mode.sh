@@ -410,8 +410,55 @@ for secret_name in \
   fi
 done
 grep -q '^INSTALLER_SAFE_MARKER=preserved$' "$tmp/openclaw.env"
+
+# The launcher stays in the invocation directory while the backend changes
+# to the Compose project. All probes and writes must keep using the same files.
+(
+  backend_path=$(realpath "$backend")
+  mkdir -m 755 "$tmp/caller"
+  cd "$tmp/caller"
+  mkdir -m 700 project secrets
+  NOOSPHERE_HOME=project
+  NOOSPHERE_CREDENTIALS_FILE=./keys.json
+  NOOSPHERE_INSTALL_OPENCLAW=true
+  OPENCLAW_SECRETS_DIR=secrets
+  NOOSPHERE_SECRETS_FILE=./secrets/runtime.json
+  source "$backend_path"
+  API_KEY="noo_fixture_$(fixture_value)"
+  printf '{"apiKey":"%s"}\n' "$safe_existing" > keys.json
+  chmod 600 keys.json
+  printf '{}\n' > secrets/runtime.json
+  before=$(read_integration_credentials hashes)
+  cd "$NOOSPHERE_HOME"
+  [[ $(read_integration_credentials hashes) == "$before" ]] || {
+    echo 'credential digests changed after entering the Compose directory' >&2
+    exit 1
+  }
+  : > "$FAKE_CURL_CALLS"
+  existing=$(read_integration_credentials default)
+  INTEGRATION_API_KEY=$(PATH="$tmp/fake-bin:$PATH" FAKE_CURL_MODE=reuse \
+    select_scoped_integration_key "$existing" default)
+  [[ "$INTEGRATION_API_KEY" == "$safe_existing" ]]
+  if grep -q '^POST .*/api/keys$' "$FAKE_CURL_CALLS"; then exit 1; fi
+  write_credentials_json "$NOOSPHERE_CREDENTIALS_FILE"
+  write_credentials_json "$SECRETS_FILE" true false
+  [[ $(json_get ../keys.json apiKey) == "$safe_existing" ]]
+  [[ $(json_get ../secrets/runtime.json apiKey) == "$safe_existing" ]]
+  [[ ! -e keys.json && ! -e secrets/runtime.json ]]
+  [[ $(stat -c '%a' ..) == 755 && $(stat -c '%a' ../keys.json) == 600 ]]
+  cd ..
+  ln -s secrets linked
+  if write_credentials_json "$PWD/linked/../other.json" >"$tmp/link-parent.out" 2>&1; then exit 1; fi
+  grep -q 'Refusing symlinked credential path component' "$tmp/link-parent.out"
+  mkdir -m 777 shared
+  if write_credentials_json "$PWD/shared/other.json" >"$tmp/shared-parent.out" 2>&1; then exit 1; fi
+  grep -q 'without group or public write access' "$tmp/shared-parent.out"
+  [[ ! -e other.json && ! -e shared/other.json && $(stat -c '%a' shared) == 777 ]]
+)
+
 preserved_key="noo_fixture_$(fixture_value)"
-mkdir -p "$tmp/user"
+NOOSPHERE_HOME="$tmp/user"
+mkdir -m 755 "$NOOSPHERE_HOME"
 PRESERVED_KEY="$preserved_key" CREDENTIALS_USER="$tmp/user/credentials.json" node -e '
   require("node:fs").writeFileSync(process.env.CREDENTIALS_USER, JSON.stringify({
     integrationApiKeys: { hermes: process.env.PRESERVED_KEY },

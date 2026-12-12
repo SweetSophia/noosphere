@@ -2,10 +2,15 @@
 set -euo pipefail
 trap 'echo "Installer failed near line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
+# Compose runs from NOOSPHERE_HOME. Keep host paths relative to the same
+# directory as the launcher and leave symlink components visible for checks.
+invocation_dir=$(pwd -P)
 NOOSPHERE_HOME="${NOOSPHERE_HOME:-$HOME/.noosphere}"
+[[ $NOOSPHERE_HOME == /* ]] || NOOSPHERE_HOME="$invocation_dir/$NOOSPHERE_HOME"
 NOOSPHERE_INSTALL_OPENCLAW="${NOOSPHERE_INSTALL_OPENCLAW:-true}"
 NOOSPHERE_SHOW_CREDENTIALS="${NOOSPHERE_SHOW_CREDENTIALS:-false}"
 NOOSPHERE_CREDENTIALS_FILE="${NOOSPHERE_CREDENTIALS_FILE:-$NOOSPHERE_HOME/credentials.json}"
+[[ $NOOSPHERE_CREDENTIALS_FILE == /* ]] || NOOSPHERE_CREDENTIALS_FILE="$invocation_dir/$NOOSPHERE_CREDENTIALS_FILE"
 NOOSPHERE_PORT="${NOOSPHERE_PORT:-}"
 if [[ -n ${NOOSPHERE_VERSION:-} ]]; then
   NOOSPHERE_VERSION_WAS_EXPLICIT=1
@@ -53,7 +58,9 @@ NOOSPHERE_HYBRID_QUEUE_WARNING_AGE_SECONDS="${NOOSPHERE_HYBRID_QUEUE_WARNING_AGE
 NOOSPHERE_HYBRID_QUEUE_CRITICAL_AGE_SECONDS="${NOOSPHERE_HYBRID_QUEUE_CRITICAL_AGE_SECONDS:-}"
 PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}"
 SECRETS_DIR="${OPENCLAW_SECRETS_DIR:-$HOME/.openclaw/secrets}"
+[[ $SECRETS_DIR == /* ]] || SECRETS_DIR="$invocation_dir/$SECRETS_DIR"
 SECRETS_FILE="${NOOSPHERE_SECRETS_FILE:-$SECRETS_DIR/noosphere-memory.json}"
+[[ $SECRETS_FILE == /* ]] || SECRETS_FILE="$invocation_dir/$SECRETS_FILE"
 SECRET_PROVIDER_ID="${NOOSPHERE_SECRET_PROVIDER_ID:-noosphere-memory}"
 PLUGIN_ID="noosphere-memory"
 POSTGRES_CONTROLLER_SCRIPT_SHA256='996c7a96b4b3be91db3754d7fdef92a00f7943340316b124e6932abc505770aa'
@@ -111,11 +118,22 @@ assert_no_symlink_path_components() {
   TARGET_PATH="$target" TARGET_LABEL="$label" node -e '
     const fs = require("node:fs");
     const path = require("node:path");
-    let current = path.resolve(process.env.TARGET_PATH);
+    // Walk the original components. Resolving first could erase a link before "..".
+    const target = process.env.TARGET_PATH;
+    const absolute = path.isAbsolute(target) ? target : process.cwd() + "/" + target;
+    const directory = path.dirname(absolute);
+    let current = absolute;
     while (true) {
       try {
-        if (fs.lstatSync(current).isSymbolicLink()) {
-          throw new Error(`Refusing symlinked ${process.env.TARGET_LABEL} path component: ${current}`);
+        const stat = fs.lstatSync(current);
+        if (stat.isSymbolicLink()) {
+          console.error(`Refusing symlinked ${process.env.TARGET_LABEL} path component: ${current}`);
+          process.exit(1);
+        }
+        if (current === directory &&
+            (stat.uid !== process.getuid() || (stat.mode & 0o022))) {
+          console.error("Use a credential directory you own without group or public write access.");
+          process.exit(1);
         }
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
@@ -131,7 +149,13 @@ write_credentials_json() {
   local target=$1 include_runtime=${2:-false} include_bootstrap=${3:-true} parent temp
   parent=$(dirname "$target")
   assert_no_symlink_path_components "$target" credential || return 1
-  install -d -m 700 "$parent"
+  # A custom file like ./keys.json must not chmod an unrelated directory.
+  # Only the managed runtime and OpenClaw directories get tightened on rerun.
+  if [[ "$parent" == "$NOOSPHERE_HOME" || "$parent" == "$SECRETS_DIR" ]]; then
+    install -d -m 700 "$parent" || return 1
+  else
+    mkdir -p -m 700 -- "$parent" || return 1
+  fi
   assert_no_symlink_path_components "$target" credential || return 1
   [[ ! -L "$target" ]] || {
     echo "Refusing symlinked credential target: $target" >&2
@@ -1772,10 +1796,6 @@ if ! docker compose version >/dev/null 2>&1; then
 fi
 
 mkdir -p "$NOOSPHERE_HOME"
-if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
-  mkdir -p "$SECRETS_DIR"
-  chmod 700 "$SECRETS_DIR" || true
-fi
 POSTGRES_BACKUP_DIR="$NOOSPHERE_HOME/backups/postgres-pgvector"
 controller_transition_completed=false
 acquire_postgres_operation_lock
@@ -1858,6 +1878,10 @@ API_KEY="${API_KEY:-$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_
 INTEGRATION_API_KEY=""
 NOOSPHERE_BOOTSTRAP_SECRETS_FILE="${NOOSPHERE_BOOTSTRAP_SECRETS_FILE:-$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_SECRETS_FILE)}"
 
+# Check the host file before reading any fallback settings from it.
+if [[ -e "$SECRETS_FILE" || -L "$SECRETS_FILE" ]]; then
+  assert_no_symlink_path_components "$SECRETS_FILE" credential || exit 1
+fi
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(json_get "$SECRETS_FILE" postgresPassword)}"
 POSTGRES_MIGRATION_PASSWORD="${POSTGRES_MIGRATION_PASSWORD:-$(json_get "$SECRETS_FILE" postgresMigrationPassword)}"
 POSTGRES_APP_PASSWORD="${POSTGRES_APP_PASSWORD:-$(json_get "$SECRETS_FILE" postgresAppPassword)}"
@@ -2423,7 +2447,7 @@ if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
     providers: {
       "${SECRET_PROVIDER_ID}": {
         source: "file",
-        path: "${SECRETS_FILE}",
+        path: $(jq -Rn --arg file "$SECRETS_FILE" '$file'),
         mode: "json",
       },
     },
