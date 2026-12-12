@@ -40,10 +40,16 @@ export async function verifyHostBundle(consumer, name, lock) {
       assert.ok([pluginDir, sdkDir].includes(location) && entry.inBundle, `Unexpected host dependency at ${location}`);
     }
   }
-  // Only the adapter is a public import of this clean consumer. Use the actual
-  // bundled host declarations for the independent Plugin/PluginInput contract.
+  // Never map the bare module name. TypeScript must resolve the adapter's own
+  // imports through normal NodeNext package exports. Only the independent
+  // fixture contract gets a private path to the bundled host declarations.
+  const fixture = path.join(consumer, "consumer.ts");
+  const source = await readFile(fixture, "utf8");
+  const hostImport = `from "${pluginName}"`;
+  assert.equal(source.split(hostImport).length, 2, "Expected one independent host contract import");
+  await writeFile(path.join(consumer, "bundled-consumer.ts"), source.replace(hostImport, 'from "fixture-host-contract"'));
   await writeFile(path.join(consumer, "tsconfig.json"), JSON.stringify({
-    compilerOptions: { paths: { [pluginName]: [`./${pluginDir}/${plugin.exports["."].types}`] } },
-    files: ["consumer.ts"],
+    compilerOptions: { paths: { "fixture-host-contract": [`./${pluginDir}/${plugin.exports["."].types}`] } },
+    files: ["bundled-consumer.ts"],
   }));
 }
