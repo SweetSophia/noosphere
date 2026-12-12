@@ -173,8 +173,8 @@ release assets; the explicit npm command earlier on this page selects the
 1.15.3 adapter when only the adapter needs installing.
 
 ```bash
-# Installer commit: 5edd86a4f702b76f57a249bb48bbd884af1d76a8
-# Expected SHA-256: bec44115435ece549f53d4df8b1caf775facd5d01cad4c06329872977fc936c9
+# Installer commit: ea4e0c332ff5da5fbf45f38bd2bbffb70944f028
+# Expected SHA-256: 2a513085bbb3a8cd0f76fd8816cb9a11b6579556095920afb55be9189e4ce786
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -182,10 +182,10 @@ release assets; the explicit npm command earlier on this page selects the
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5edd86a4f702b76f57a249bb48bbd884af1d76a8/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5edd86a4f702b76f57a249bb48bbd884af1d76a8/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'bec44115435ece549f53d4df8b1caf775facd5d01cad4c06329872977fc936c9' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '18a8e0bdf64ea412b52dd87a181730351d162ce1f6b569e806e77e0b3808d1c9' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ea4e0c332ff5da5fbf45f38bd2bbffb70944f028/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ea4e0c332ff5da5fbf45f38bd2bbffb70944f028/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '2a513085bbb3a8cd0f76fd8816cb9a11b6579556095920afb55be9189e4ce786' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'b51d155be7ca6eeafaf198d85a665ecfab8ecc64b153eb0c2d3e17b65f187d46' "$backend" | sha256sum -c -
   bash "$installer" --non-interactive --with kilocode
 )
 ```
