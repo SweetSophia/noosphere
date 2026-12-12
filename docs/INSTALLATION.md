@@ -85,7 +85,13 @@ The next installer release resolves relative host paths such as
 `NOOSPHERE_CREDENTIALS_FILE=./keys.json` and `NOOSPHERE_SECRETS_FILE`
 from the directory where you launch the installer. Use a private directory
 you own, without symlink components or group or public write access.
-The installer keeps the permissions of an existing custom parent directory.
+The installer can tighten its managed directories (`NOOSPHERE_HOME` and
+`OPENCLAW_SECRETS_DIR`) to `0700`. It preserves existing permissions on other
+custom parent directories. Before shutdown and key provisioning, it creates
+and removes an empty temporary file in each required output directory to
+check that it can save the credentials. It creates missing output directories
+with mode `0700`. Core-only upgrades use the OpenClaw secret file only if
+a required runtime value is missing from the environment and `.env`.
 
 Runtime database and application secrets remain in `~/.noosphere/.env`, also
 with mode `0600`. The protected credential file separates the bootstrap ADMIN
@@ -181,10 +187,10 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ea4e0c332ff5da5fbf45f38bd2bbffb70944f028/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ea4e0c332ff5da5fbf45f38bd2bbffb70944f028/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '2a513085bbb3a8cd0f76fd8816cb9a11b6579556095920afb55be9189e4ce786' "$installer" | sha256sum -c -
-  printf '%s  %s\n' 'b51d155be7ca6eeafaf198d85a665ecfab8ecc64b153eb0c2d3e17b65f187d46' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/f168e795a2bb44e6047f2a67f086c42e1dc12a81/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/f168e795a2bb44e6047f2a67f086c42e1dc12a81/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '926afff629e42ba8c1ad861eab4f5a7da537eeabac972a307e5008971dc4148e' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'd0b30465a16c53ab8982c362168189bf03f6153814f2d950e082ce478594c3e2' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer"
 )
 ```

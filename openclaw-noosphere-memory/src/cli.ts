@@ -13,9 +13,9 @@ import { NoosphereMemoryClient, type NoosphereStatusResponse } from "./client.js
 const PLUGIN_ID = "noosphere-memory";
 const DEFAULT_COMPOSE_FILE = "~/.noosphere/docker-compose.yml";
 const DEFAULT_LOG_TAIL = 80;
-const VERIFIED_INSTALLER_REF = "ea4e0c332ff5da5fbf45f38bd2bbffb70944f028";
-const VERIFIED_INSTALLER_SHA256 = "2a513085bbb3a8cd0f76fd8816cb9a11b6579556095920afb55be9189e4ce786";
-const VERIFIED_BACKEND_SHA256 = "b51d155be7ca6eeafaf198d85a665ecfab8ecc64b153eb0c2d3e17b65f187d46";
+const VERIFIED_INSTALLER_REF = "f168e795a2bb44e6047f2a67f086c42e1dc12a81";
+const VERIFIED_INSTALLER_SHA256 = "926afff629e42ba8c1ad861eab4f5a7da537eeabac972a307e5008971dc4148e";
+const VERIFIED_BACKEND_SHA256 = "d0b30465a16c53ab8982c362168189bf03f6153814f2d950e082ce478594c3e2";
 const VERIFIED_NOOSPHERE_VERSION = "1.15.3";
 const VERIFIED_INSTALLER_URL =
   `https://raw.githubusercontent.com/SweetSophia/noosphere/${VERIFIED_INSTALLER_REF}/install.sh`;
