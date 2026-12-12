@@ -103,6 +103,34 @@ run_openclaw() {
     openclaw "$@"
 }
 
+install_openclaw_plugin() {
+  local -a PLUGIN_INSTALL_ARGS
+  PLUGIN_INSTALL_ARGS=(plugins install "$PLUGIN_SPEC" --force)
+  if [[ "$PLUGIN_SPEC" == npm:* ]]; then
+    PLUGIN_INSTALL_ARGS+=(--pin)
+  fi
+  if [[ "${NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES:-false}" == true ]]; then
+    PLUGIN_INSTALL_ARGS+=(--accept-capabilities)
+  fi
+  if ! run_openclaw "${PLUGIN_INSTALL_ARGS[@]}"; then
+    echo 'OpenClaw installation failed. If the host requests capability consent, review the plugin and its source before retrying with NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true.' >&2
+    return 1
+  fi
+}
+
+# Preserve the legacy installer behavior only on hosts that advertise the
+# old permission. On newer hosts, leave both hook grants under operator control.
+openclaw_hook_patch() {
+  if run_openclaw config schema --json | jq -e '
+    .properties.plugins.properties.entries.additionalProperties.properties.hooks.properties
+    | has("allowPromptInjection") and (has("allowConversationAccess") or has("allowPromptModification") | not)
+  ' >/dev/null; then
+    printf '%s' 'hooks: { allowPromptInjection: true },'
+  else
+    echo 'OpenClaw hook permissions left unchanged. For auto-recall, review conversation access and prompt modification for noosphere-memory in the OpenClaw setup guide.' >&2
+  fi
+}
+
 random_secret() {
   node -e "console.log(require('crypto').randomBytes(Number(process.argv[1])).toString('base64url'))" "$1"
 }
@@ -1794,7 +1822,13 @@ verify_stopped_upgrade_pair() {
 main() {
 local app_id db_id
 case "$NOOSPHERE_INSTALL_OPENCLAW" in
-  true|false) ;;
+  true)
+    case "${NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES-false}" in
+      true|false) ;;
+      *) echo 'NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES must be exactly true or false.' >&2; exit 1 ;;
+    esac
+    ;;
+  false) ;;
   *) echo 'NOOSPHERE_INSTALL_OPENCLAW must be exactly true or false.' >&2; exit 1 ;;
 esac
 case "$NOOSPHERE_SHOW_CREDENTIALS" in
@@ -2469,12 +2503,10 @@ if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
   write_credentials_json "$SECRETS_FILE" true false
 
   echo "Installing OpenClaw plugin: ${PLUGIN_SPEC}"
-  PLUGIN_INSTALL_ARGS=(plugins install "$PLUGIN_SPEC" --force)
-  if [[ "$PLUGIN_SPEC" == npm:* ]]; then
-    PLUGIN_INSTALL_ARGS+=(--pin)
-  fi
-  run_openclaw "${PLUGIN_INSTALL_ARGS[@]}"
+  install_openclaw_plugin
 
+  local hook_patch
+  hook_patch=$(openclaw_hook_patch)
   PATCH_FILE="$(mktemp)"
   cat > "$PATCH_FILE" <<JSON5
 {
@@ -2501,9 +2533,7 @@ if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
           recallInjectionPosition: "system-prepend",
           autoRecallTimeoutMs: 5000,
         },
-        hooks: {
-          allowPromptInjection: true,
-        },
+        $hook_patch
       },
     },
   },

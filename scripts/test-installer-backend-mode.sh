@@ -59,6 +59,36 @@ NODE
 
 source "$backend"
 
+# The host can require separate consent for installation and access to
+# conversations. No choice about one should authorize the other.
+(
+  run_openclaw() {
+    case "$*" in
+      'config schema --json') printf '%s\n' "$schema" ;;
+      'plugins install '*) printf '%s\n' "$*" ;;
+      *) return 93 ;;
+    esac
+  }
+  hook_schema() {
+    jq -cn --argjson fields "$1" '.properties.plugins.properties.entries.additionalProperties.properties.hooks.properties = $fields'
+  }
+  schema=$(hook_schema '{"allowConversationAccess":{},"allowPromptModification":{}}')
+  unset NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES
+  [[ -z "$(openclaw_hook_patch)" ]]
+  [[ "$(install_openclaw_plugin)" == "plugins install $PLUGIN_SPEC --force --pin" ]]
+  export NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true
+  [[ "$(install_openclaw_plugin)" == "plugins install $PLUGIN_SPEC --force --pin --accept-capabilities" ]]
+  [[ -z "$(openclaw_hook_patch)" ]]
+  PLUGIN_SPEC="$tmp/fixture.tgz"
+  [[ "$(install_openclaw_plugin)" == "plugins install $PLUGIN_SPEC --force --accept-capabilities" ]]
+  schema=$(hook_schema '{"allowPromptInjection":{},"allowConversationAccess":{}}')
+  [[ -z "$(openclaw_hook_patch)" ]]
+  schema=$(hook_schema '{"allowPromptInjection":{}}')
+  [[ "$(openclaw_hook_patch)" == *'allowPromptInjection: true'* ]]
+  schema='{}'
+  [[ -z "$(openclaw_hook_patch)" ]]
+)
+
 # The guided full-scope grant must be requested for a credential the installer
 # creates. An upgrade reuses the key persisted in .env: demanding "*" from that
 # key aborts the bootstrap transaction and breaks every pre-1.15.1 upgrade.

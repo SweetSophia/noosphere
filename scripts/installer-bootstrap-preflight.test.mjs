@@ -136,6 +136,7 @@ main
       APP_URL: "http://127.0.0.1:6578",
       NOOSPHERE_HOME: root,
       NOOSPHERE_INSTALL_OPENCLAW: String(options.openclaw ?? false),
+      ...(options.acceptCapabilities === undefined ? {} : { NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES: options.acceptCapabilities }),
       NOOSPHERE_CREDENTIALS_FILE: outputPath("installer", credentialsFile),
       NOOSPHERE_SECRETS_FILE: outputPath("openclaw", secretFile),
       NOOSPHERE_INSTALLER_INTEGRATIONS: options.integrations ?? "",
@@ -183,6 +184,14 @@ for (const [label, options] of [
     assert.ok(result.composeUnchanged);
   });
 }
+
+test("invalid OpenClaw consent stops before any install or service change", (t) => {
+  const result = installFixture(t, { openclaw: true, acceptCapabilities: "yes" });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
 
 test("a malformed default integration key fails before the controller even with ADMIN access", (t) => {
   const result = installFixture(t, { defaultKey: "private_fixture_value", probe: "admin\nt", switchRequired: true });
