@@ -1,12 +1,10 @@
 # OpenClaw Official Plugin Development Plan
 
-> **1.15.3 is published.** The coordinated release exists at
-> [`v1.15.3`](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
-> with all six installer assets, the `ghcr.io/sweetsophia/noosphere:1.15.3`
-> image (`linux/amd64` and `linux/arm64`), and the five `1.15.3` npm packages.
-> The version-bound commands below are release-bound and may run now.
-> Production activation remains a separate step and requires its own
-> authorization.
+> **1.15.4 release candidate.** Wait for the
+> [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+> and all six installer assets before using the 1.15.4 commands below.
+> For a current installation, follow the
+> [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
 **Project:** Noosphere ↔ OpenClaw official plugin/productization  
 **Repo:** `SweetSophia/noosphere`  
@@ -32,15 +30,15 @@ openclaw noosphere setup
 ```
 
 or, after confirming the coordinated
-[`v1.15.3` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
+[`v1.15.4` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
 exists with all six installer assets (source merge alone does not publish them):
 
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
-# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
+# Installer commit: b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7
+# Expected SHA-256: 41f5e7ecbaa6702b3919b8a7811fde5af2091caa76c5be6f46111e19c93f4a5c
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -48,11 +46,11 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '41f5e7ecbaa6702b3919b8a7811fde5af2091caa76c5be6f46111e19c93f4a5c' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'c735916941b90e5604e6f91ba8422fa2f4303027529d166b61afe2e83d56a7ef' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
 
@@ -412,7 +410,7 @@ docker compose up -d
 7. Script installs plugin:
 
 ```bash
-openclaw plugins install npm:@sweetsophia/openclaw-noosphere-memory@1.15.3
+openclaw plugins install npm:@sweetsophia/openclaw-noosphere-memory@1.15.4
 ```
 
 8. Script patches OpenClaw config using safe config mechanisms where possible.

@@ -32,11 +32,9 @@ six installer assets, the `ghcr.io/sweetsophia/noosphere:1.15.3` image for
 OpenClaw, OpenCode and Kilo Code adapters resolve their maintained SDK aliases
 from the registry, so a fresh install no longer waits on a candidate.
 
-Use the [packaged launcher](#install) from the release assets for a fully
-coordinated install; the
-[verified two-file download](docs/INSTALLATION.md#auditable-download) from the
-source commit is the auditable alternative and still installs the OpenCode,
-Kilo Code and Hermes surfaces at their previous **1.15.0** pins.
+Use the [packaged launcher](#install) for the published 1.15.3 release.
+The [verified two-file download](docs/INSTALLATION.md#auditable-download)
+tracks the **1.15.4 candidate**. Wait for 1.15.4 publication before using it.
 
 ### Root application dependency remediation
 
@@ -152,13 +150,11 @@ The launcher detects an existing installation, preserves the named PostgreSQL
 volume and its configuration, and uses the guarded stateful upgrade path. It
 never treats the database as disposable.
 
-**Audited source download (alternative).** The
+**Audited source download for 1.15.4.** After publication, the
 [verified two-file download](docs/INSTALLATION.md#auditable-download) runs the
-launcher from an immutable commit instead of the release assets. It prompts for
-which integrations to configure, so it needs a terminal, and it is a
-mixed-version path: that launcher's embedded pins still install the Hermes
-archive and the OpenCode and Kilo Code packages at **1.15.0**. Use the
-packaged launcher for a coordinated, non-interactive install.
+launcher from an immutable commit and prompts for integrations. Its embedded
+pins still select **1.15.0** for Hermes, OpenCode and Kilo Code. Use the
+packaged launcher above to install all components at the published version.
 
 The installer:
 
@@ -188,8 +184,8 @@ warnings, manual Compose deployment, and bootstrap-secret path rules, read
 Do not replace the guided upgrade with an unrestricted `docker compose pull &&
 docker compose up`. First inspect the plan without changing the machine:
 
-Use the [verified two-file download](docs/INSTALLATION.md#auditable-download)
-and add `--dry-run --core-only` to its final invocation.
+In the [packaged launcher](#install) command, replace `--with openclaw`
+with `--dry-run --core-only` for a preview of the core upgrade.
 
 Preserve your configuration, database backup, and local repair records before
 upgrading. The installer keeps the `noosphere_postgres_data` volume and admits
