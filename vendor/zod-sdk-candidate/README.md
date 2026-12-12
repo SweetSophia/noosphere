@@ -25,8 +25,11 @@ manifest/member/archive hash drift. Rebuilding is not compatibility qualificatio
 
 The dedicated qualification job must build both SDK prototype adapter paths,
 perform clean install/reinstall, LOW audit, runtime and strict declaration checks
-on Node 22 and 24, and retain receipts. Local private SDK file edges are explicit
-pre-publication fixtures, not public-registry shipping proof. `qualification.json`
+on Node 22 and 24, and retain receipts. The builder lock must resolve the exact
+local plugin archive and its approved integrity. The packer normalizes its path
+to the matching npm alias. The clean consumer must contain that plugin in the
+bundle with every original member byte-identical to the local archive, plus the
+MIT notice. This qualifies the local archive only. `qualification.json`
 uses kind `zod-sdk-local-qualification`, completed=true, exact two target artifact
 records, and checks with passed=true. Publisher must reject missing/incomplete or
 mismatched qualification before any npm write.

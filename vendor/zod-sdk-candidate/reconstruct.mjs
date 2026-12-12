@@ -18,7 +18,7 @@ const digest = (bytes, algorithm = "sha256", encoding = "hex") => createHash(alg
 async function command(binary, args, cwd) {
   return (await execFile(binary, args, { cwd, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 })).stdout;
 }
-async function hashes(directory) {
+export async function hashes(directory) {
   const entries = {};
   async function visit(current, prefix = "") {
     for (const item of await fs.readdir(current, { withFileTypes: true })) {

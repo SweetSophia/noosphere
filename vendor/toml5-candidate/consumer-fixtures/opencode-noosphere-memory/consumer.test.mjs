@@ -5,7 +5,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import fsNode from "node:fs";
 const consumerRequire=createRequire(import.meta.url);
 const adapterUrl=fileURLToPath(import.meta.resolve("@sweetsophia/opencode-noosphere-memory"));
-const pluginUrl=fileURLToPath(import.meta.resolve("@opencode-ai/plugin"));
+const pluginUrl=fileURLToPath(import.meta.resolve("@opencode-ai/plugin", pathToFileURL(adapterUrl)));
 const pluginRequire=createRequire(pluginUrl);
 const effectUrl=pluginRequire.resolve("effect");
 const effectRequire=createRequire(effectUrl);

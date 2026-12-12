@@ -8,7 +8,7 @@ const manifest = JSON.parse(await readFile(new URL("./package.json", import.meta
 const adapter = Object.keys(manifest.dependencies).find((name) => name.endsWith("-noosphere-memory"));
 assert.ok(adapter, "This fixture must run in an installed adapter consumer");
 const pluginName = adapter.includes("kilocode") ? "@kilocode/plugin" : "@opencode-ai/plugin";
-const pluginRequire = createRequire(import.meta.resolve(pluginName));
+const pluginRequire = createRequire(import.meta.resolve(pluginName, import.meta.resolve(adapter)));
 const effectRequire = createRequire(pluginRequire.resolve("effect"));
 const { parse } = await import(pathToFileURL(effectRequire.resolve("toml")).href);
 const { Effect, FileSystem, Path, Schema } = await import(pathToFileURL(pluginRequire.resolve("effect")).href);

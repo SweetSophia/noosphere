@@ -7,6 +7,7 @@ import * as fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { verifyHostBundle } from "./verify-host-bundle.mjs";
 
 const execFile = promisify(execFileCallback);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +42,10 @@ for (const adapter of selected ? [selected] : adapters) {
   assert.equal(packed.version, source.version);
   assert.equal(packed.overrides, undefined, "Dependency overrides cannot deliver this repair");
   assert.equal(packed.dependencies["@sweetsophia/noosphere-client"], JSON.parse(await fs.readFile(path.join(repo, "noosphere-client/package.json"), "utf8")).version);
-  assert.deepEqual(packed.bundledDependencies, ["@sweetsophia/noosphere-client"]);
+  const scope = adapter.startsWith("opencode") ? "@opencode-ai" : "@kilocode";
+  for (const name of [`${scope}/plugin`, `${scope}/sdk`]) {
+    assert.equal(packed.dependencies[name], source.dependencies[name]);
+  }
   const consumer = path.join(output, adapter);
   await fs.mkdir(consumer);
   await fs.writeFile(path.join(consumer, "package.json"), JSON.stringify({ private: true, type: "module", dependencies: { [packed.name]: `file:${archive}` }, devDependencies: { typescript: "5.9.3", "@types/node": "22.19.7" } }, null, 2));
@@ -53,6 +57,7 @@ for (const adapter of selected ? [selected] : adapters) {
   await run(process.execPath, [npm, "ls", "--all"], consumer, `${adapter}-tree`);
   await run(process.execPath, [npm, "audit", "--audit-level=low", `--registry=${registry}`], consumer, `${adapter}-audit`);
   const lock = JSON.parse(await fs.readFile(path.join(consumer, "package-lock.json"), "utf8"));
+  await verifyHostBundle(consumer, packed.name, lock);
   const toml = Object.entries(lock.packages).filter(([name]) => name.endsWith("node_modules/toml"));
   assert.ok(toml.length > 0);
   for (const [, entry] of toml) assert.equal(entry.version, "5.0.1");
@@ -61,8 +66,8 @@ for (const adapter of selected ? [selected] : adapters) {
       assert.ok(entry.resolved.startsWith(`${registry}/`), `Non-public dependency: ${name} ${entry.resolved}`);
     }
   }
-  await run(process.execPath, ["--test", "consumer.test.mjs", "toml-boundaries.test.mjs"], consumer, `${adapter}-runtime`);
-  await run(process.execPath, [path.join(consumer, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--skipLibCheck", "false", "--module", "NodeNext", "--moduleResolution", "NodeNext", "--target", "ES2022", "consumer.ts"], consumer, `${adapter}-types`);
+  await run(process.execPath, ["--experimental-import-meta-resolve", "--test", "consumer.test.mjs", "toml-boundaries.test.mjs"], consumer, `${adapter}-runtime`);
+  await run(process.execPath, [path.join(consumer, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--skipLibCheck", "false", "--module", "NodeNext", "--moduleResolution", "NodeNext", "--target", "ES2022", "-p", "tsconfig.json"], consumer, `${adapter}-types`);
   receipts.push({ name: packed.name, version: packed.version, sha256: createHash("sha256").update(await fs.readFile(archive)).digest("hex"), toml: toml.map(([name, entry]) => ({ name, version: entry.version })) });
 }
 await fs.writeFile(path.join(output, "public-consumers.json"), `${JSON.stringify({ node: process.version, registry, artifacts: receipts }, null, 2)}\n`);

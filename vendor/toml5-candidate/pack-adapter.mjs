@@ -91,9 +91,60 @@ const bundled = path.join(stage, "node_modules", clientName);
 await fs.mkdir(bundled, { recursive: true });
 await command("tar", ["-xzf", clientArchive, "--strip-components=1", "--no-same-owner", "--no-same-permissions", "-C", bundled], temporary);
 manifest.dependencies[clientName] = clientManifest.version;
+
+// Keep the frozen TOML reconstruction byte-compatible. Active releases stage
+// the plugin with its matching SDK so npm cannot hoist a second, unpatched SDK.
+// The source override only governs the builder. Consumers need real edges.
+if (!/^1\.15\.0-noosphere\.toml\.[12]$/.test(manifest.version)) {
+  const host = manifest.name === "@sweetsophia/opencode-noosphere-memory" ? "opencode" : "kilocode";
+  const scope = host === "opencode" ? "@opencode-ai" : "@kilocode";
+  const sdkName = `${scope}/sdk`;
+  const pluginName = `${scope}/plugin`;
+  const patched = "7.1.2";
+  assert.deepEqual(manifest.overrides, { [sdkName]: { "cross-spawn": patched } });
+  const installed = (name) => path.join(source, "node_modules", name);
+  const readManifest = async (name) => JSON.parse(await fs.readFile(path.join(installed(name), "package.json"), "utf8"));
+  const sdk = await readManifest(sdkName);
+  const plugin = await readManifest(pluginName);
+  assert.equal(sdk.name, sdkName);
+  assert.equal(sdk.version, manifest.dependencies[sdkName]);
+  assert.deepEqual(sdk.dependencies, { "cross-spawn": "7.0.6" }, "Requalify changed upstream SDK dependencies");
+  assert.equal((await readManifest("cross-spawn")).version, patched);
+  assert.equal(plugin.name, `@sweetsophia/noosphere-${host}-plugin`);
+  const pluginSpec = manifest.dependencies[pluginName];
+  // A file: reference is valid only for the private Zod reconstruction's
+  // builder. npm ls rejects it after the bundled plugin changes location.
+  const pluginAlias = `npm:${plugin.name}@${plugin.version}`;
+  const archiveName = `${plugin.name.slice(1).replace("/", "-")}-${plugin.version}.tgz`;
+  assert.ok(pluginSpec === pluginAlias || pluginSpec === `file:${path.join(path.dirname(source), archiveName)}`);
+  manifest.dependencies[pluginName] = pluginAlias;
+  assert.equal(plugin.dependencies[sdkName], sdk.version);
+  assert.deepEqual(Object.keys(plugin.dependencies).sort(), [sdkName, "effect", "zod"]);
+  assert.match(plugin.dependencies.effect, /^npm:@sweetsophia\/noosphere-effect@/);
+  assert.equal(plugin.dependencies.zod, "4.6.7");
+
+  // npm ci needs these non-bundled dependencies in the consumer lock on the
+  // first install. Leave the external packages visible to dependency audits.
+  manifest.dependencies.effect = plugin.dependencies.effect;
+  manifest.dependencies.zod = plugin.dependencies.zod;
+  manifest.dependencies["cross-spawn"] = patched;
+  delete manifest.overrides;
+  sdk.private = true;
+  sdk.dependencies["cross-spawn"] = patched;
+  for (const [name, pkg] of [[pluginName, plugin], [sdkName, sdk]]) {
+    const target = path.join(stage, "node_modules", name);
+    assert.deepEqual(pkg.files, ["dist"]);
+    assert.equal(pkg.license, "MIT");
+    assert.ok((await fs.lstat(installed(name))).isDirectory());
+    await copyShipped(path.join(installed(name), "dist"), path.join(target, "dist"));
+    await fs.writeFile(path.join(target, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
+    await fs.copyFile(path.join(source, "NOTICE"), path.join(target, "LICENSE"));
+    manifest.bundledDependencies.push(name);
+  }
+}
 await fs.writeFile(path.join(stage, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 const receipt = await npmPack(stage, temporary);
-assert.ok(receipt.bundled?.includes(clientName), "Adapter archive must contain the private client");
+assert.deepEqual(receipt.bundled?.toSorted(), manifest.bundledDependencies.toSorted(), "Unexpected bundled packages");
 const archive = path.join(output, receipt.filename);
 await fs.copyFile(path.join(temporary, receipt.filename), archive, constants.COPYFILE_EXCL);
 console.log(JSON.stringify({ ...receipt, archive, client: { name: clientName, version: clientManifest.version, integrity: clientReceipt.integrity } }, null, 2));
