@@ -150,7 +150,14 @@ assert_no_symlink_path_components() {
 # writes key material or changes the mode of an existing directory.
 credential_temp_file() {
   local target=$1 parent
-  parent=$(dirname "$target")
+  # dirname strips a trailing slash. A successful probe in the parent would
+  # then conceal a destination that can never be replaced with a regular file.
+  case "$target" in
+    ''|*/|.|..|*/.|*/..|*$'\n'*|*$'\r'*)
+      echo 'Bootstrap preflight: credential output must name a file. Check the path and remove any trailing slash.' >&2
+      return 1 ;;
+  esac
+  parent=$(dirname -- "$target") || return 1
   assert_no_symlink_path_components "$target" credential || return 1
   if [[ ! -d "$parent" ]]; then
     mkdir -p -m 700 -- "$parent" || return 1
@@ -170,8 +177,8 @@ check_credential_output() {
 
 write_credentials_json() {
   local target=$1 include_runtime=${2:-false} include_bootstrap=${3:-true} parent temp
-  parent=$(dirname "$target")
   temp=$(credential_temp_file "$target") || return 1
+  parent=${temp%/*}
   # A custom file like ./keys.json must not chmod an unrelated directory.
   if [[ "$parent" == "$NOOSPHERE_HOME" || "$parent" == "$SECRETS_DIR" ]]; then
     chmod 700 -- "$parent" || { rm -f -- "$temp"; return 1; }

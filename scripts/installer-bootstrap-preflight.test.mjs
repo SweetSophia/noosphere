@@ -40,6 +40,11 @@ function installFixture(t, options = {}) {
   if (options.linkedSecret) symlinkSync(credentialsFile, secretFile);
   const locked = path.join(root, "read-only");
   if (options.readOnlyOutput) mkdirSync(locked, { mode: 0o500 });
+  const outputPath = (name, file) => {
+    if (options.readOnlyOutput === name) return path.join(locked, path.basename(file));
+    if (options.invalidOutput === name) return `./missing-${name}.json/`;
+    return file;
+  };
   if (options.directory) mkdirSync(credentialsFile);
   else if (!options.missing) writeFileSync(credentialsFile, options.contents ?? JSON.stringify({
     apiKey: options.defaultKey ?? defaultKey,
@@ -131,8 +136,8 @@ main
       APP_URL: "http://127.0.0.1:6578",
       NOOSPHERE_HOME: root,
       NOOSPHERE_INSTALL_OPENCLAW: String(options.openclaw ?? false),
-      NOOSPHERE_CREDENTIALS_FILE: options.readOnlyOutput === "installer" ? path.join(locked, "keys.json") : credentialsFile,
-      NOOSPHERE_SECRETS_FILE: options.readOnlyOutput === "openclaw" ? path.join(locked, "runtime.json") : secretFile,
+      NOOSPHERE_CREDENTIALS_FILE: outputPath("installer", credentialsFile),
+      NOOSPHERE_SECRETS_FILE: outputPath("openclaw", secretFile),
       NOOSPHERE_INSTALLER_INTEGRATIONS: options.integrations ?? "",
       ...(options.fullAccess === undefined ? {} : { NOOSPHERE_BOOTSTRAP_FULL_ACCESS: options.fullAccess }),
       FIXTURE_TRACE: trace,
@@ -187,10 +192,17 @@ test("a malformed default integration key fails before the controller even with 
   assert.ok(result.composeUnchanged);
 });
 
-for (const readOnlyOutput of ["installer", "openclaw"]) {
-  test(`an unwritable ${readOnlyOutput} directory blocks shutdown and provisioning`, (t) => {
+for (const name of ["installer", "openclaw"]) {
+  test(`a missing ${name} target with a trailing slash blocks shutdown and provisioning`, (t) => {
+    const result = installFixture(t, { invalidOutput: name, openclaw: name === "openclaw", probe: "admin\nt" });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /credential output must name a file/);
+    assert.equal(result.trace, "");
+    assert.ok(result.composeUnchanged);
+  });
+  test(`an unwritable ${name} directory blocks shutdown and provisioning`, (t) => {
     if (process.getuid() === 0) return t.skip("root can write through mode 0500");
-    const result = installFixture(t, { readOnlyOutput, openclaw: readOnlyOutput === "openclaw", probe: "admin\nt" });
+    const result = installFixture(t, { readOnlyOutput: name, openclaw: name === "openclaw", probe: "admin\nt" });
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /cannot create a temporary credential file/);
     assert.equal(result.trace, "");
