@@ -499,6 +499,16 @@ done
   NOOSPHERE_INSTALL_OPENCLAW=true
   SECRETS_FILE="$tmp/runtime/noosphere-memory.json"
   [[ $(read_integration_credentials default) == "$INTEGRATION_API_KEY" ]]
+  # A directory can become read-only after the initial check. The read just
+  # before provisioning must notice the change and return no key to the caller.
+  if (( EUID != 0 )); then
+    chmod 500 "$tmp/runtime"
+    if read_integration_credentials default >"$tmp/locked.out" 2>"$tmp/locked.err"; then exit 1; fi
+    test ! -s "$tmp/locked.out"
+    grep -q 'cannot create a temporary credential file' "$tmp/locked.err"
+    test "$(stat -c '%a' "$tmp/runtime")" = 500
+    chmod 700 "$tmp/runtime"
+  fi
   printf '%s\n' '{"apiKey":"private_fixture_value",' > "$SECRETS_FILE"
   cp "$SECRETS_FILE" "$tmp/original-malformed"
   if read_integration_credentials default >"$tmp/bad-default.out" 2>"$tmp/bad-default.err"; then exit 1; fi
@@ -509,6 +519,7 @@ done
   if grep -Fq private_fixture_value "$tmp/bad-default.err" "$tmp/bad-write.out"; then exit 1; fi
   NOOSPHERE_INSTALL_OPENCLAW=false
   [[ $(read_integration_credentials default) == "$INTEGRATION_API_KEY" ]]
+  if compgen -G "$tmp/runtime/.credentials.*" || compgen -G "$tmp/user/.credentials.*"; then exit 1; fi
 )
 
 mkdir -p "$tmp/credential-parent-target"

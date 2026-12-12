@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -24,11 +24,22 @@ function installFixture(t, options = {}) {
   mkdirSync(bin);
   mkdirSync(backup, { recursive: true });
   if (options.persisted !== false) {
-    writeFileSync(path.join(root, ".env"), `NOOSPHERE_BOOTSTRAP_API_KEY=${bootstrapKey}\n`, { mode: 0o600 });
+    const settings = [`NOOSPHERE_BOOTSTRAP_API_KEY=${bootstrapKey}`];
+    if (options.completeEnv) {
+      for (const key of ["POSTGRES_PASSWORD", "POSTGRES_MIGRATION_PASSWORD", "POSTGRES_APP_PASSWORD",
+        "POSTGRES_HYBRID_ADMIN_PASSWORD", "POSTGRES_HYBRID_WORKER_PASSWORD", "NEXTAUTH_SECRET", "NOOSPHERE_ADMIN_PASSWORD"]) {
+        settings.push(`${key}=value_${key}`);
+      }
+    }
+    writeFileSync(path.join(root, ".env"), settings.join("\n") + "\n", { mode: 0o600 });
   }
   const sourceCompose = "# fixture source compose\n";
   writeFileSync(path.join(root, "docker-compose.yml"), sourceCompose);
   const credentialsFile = path.join(root, "credentials.json");
+  const secretFile = path.join(root, "openclaw.json");
+  if (options.linkedSecret) symlinkSync(credentialsFile, secretFile);
+  const locked = path.join(root, "read-only");
+  if (options.readOnlyOutput) mkdirSync(locked, { mode: 0o500 });
   if (options.directory) mkdirSync(credentialsFile);
   else if (!options.missing) writeFileSync(credentialsFile, options.contents ?? JSON.stringify({
     apiKey: options.defaultKey ?? defaultKey,
@@ -78,7 +89,8 @@ esac
 `, { mode: 0o700 });
   // The host-side dependency check needs curl and jq. These fixtures never
   // contact the network and only read the two local journal fields.
-  writeFileSync(path.join(bin, "curl"), "#!/bin/bash\nexit 94\n", { mode: 0o700 });
+  writeFileSync(path.join(bin, "curl"), '#!/bin/bash\necho curl >> "$FIXTURE_TRACE"\nexit 94\n', { mode: 0o700 });
+  writeFileSync(path.join(bin, "openclaw"), "#!/bin/bash\nexit 96\n", { mode: 0o700 });
   writeFileSync(path.join(bin, "jq"), `#!/bin/bash
 [[ $1 == -e && $3 == "$NOOSPHERE_HOME/backups/postgres-pgvector/noosphere_postgres_data.phase-a2b.json" ]] || exit 95
 case "$2" in
@@ -118,7 +130,9 @@ main
       TMPDIR: root,
       APP_URL: "http://127.0.0.1:6578",
       NOOSPHERE_HOME: root,
-      NOOSPHERE_INSTALL_OPENCLAW: "false",
+      NOOSPHERE_INSTALL_OPENCLAW: String(options.openclaw ?? false),
+      NOOSPHERE_CREDENTIALS_FILE: options.readOnlyOutput === "installer" ? path.join(locked, "keys.json") : credentialsFile,
+      NOOSPHERE_SECRETS_FILE: options.readOnlyOutput === "openclaw" ? path.join(locked, "runtime.json") : secretFile,
       NOOSPHERE_INSTALLER_INTEGRATIONS: options.integrations ?? "",
       ...(options.fullAccess === undefined ? {} : { NOOSPHERE_BOOTSTRAP_FULL_ACCESS: options.fullAccess }),
       FIXTURE_TRACE: trace,
@@ -137,6 +151,7 @@ main
     },
   });
   assert.ifError(result.error);
+  if (options.readOnlyOutput) assert.equal(statSync(locked).mode & 0o777, 0o500);
   const output = result.stdout + result.stderr;
   for (const key of [bootstrapKey, defaultKey, toolKey, "private_fixture_value"]) assert.ok(!output.includes(key));
   return {
@@ -171,6 +186,32 @@ test("a malformed default integration key fails before the controller even with 
   assert.equal(result.trace, "");
   assert.ok(result.composeUnchanged);
 });
+
+for (const readOnlyOutput of ["installer", "openclaw"]) {
+  test(`an unwritable ${readOnlyOutput} directory blocks shutdown and provisioning`, (t) => {
+    if (process.getuid() === 0) return t.skip("root can write through mode 0500");
+    const result = installFixture(t, { readOnlyOutput, openclaw: readOnlyOutput === "openclaw", probe: "admin\nt" });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /cannot create a temporary credential file/);
+    assert.equal(result.trace, "");
+    assert.ok(result.composeUnchanged);
+  });
+}
+
+test("a complete core-only upgrade ignores an unused OpenClaw symlink", (t) => {
+  const result = installFixture(t, { completeEnv: true, linkedSecret: true });
+  assert.equal(result.status, 42, result.output);
+  assert.equal(result.trace, "probe\npull\nprobe\nstop\nprobe");
+});
+
+for (const openclaw of [false, true]) {
+  test(`a symlinked OpenClaw file is refused for ${openclaw ? "selected output" : "fallback input"}`, (t) => {
+    const result = installFixture(t, { openclaw, completeEnv: openclaw, linkedSecret: true });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Refusing symlinked credential path component/);
+    assert.equal(result.trace, "");
+  });
+}
 
 test("missing credentials can be provisioned by a full-scope ADMIN", (t) => {
   const result = installFixture(t, { missing: true, probe: "admin\nt" });

@@ -145,23 +145,37 @@ assert_no_symlink_path_components() {
   '
 }
 
+# Exercise the same directory and temporary-file operation before shutdown,
+# before minting a key and when committing the protected JSON. The probe never
+# writes key material or changes the mode of an existing directory.
+credential_temp_file() {
+  local target=$1 parent
+  parent=$(dirname "$target")
+  assert_no_symlink_path_components "$target" credential || return 1
+  if [[ ! -d "$parent" ]]; then
+    mkdir -p -m 700 -- "$parent" || return 1
+    assert_no_symlink_path_components "$target" credential || return 1
+  fi
+  mktemp "$parent/.credentials.XXXXXX" || {
+    echo 'Bootstrap preflight: cannot create a temporary credential file. Check directory permissions and free space.' >&2
+    return 1
+  }
+}
+
+check_credential_output() {
+  local probe
+  probe=$(credential_temp_file "$1") || return 1
+  rm -f -- "$probe"
+}
+
 write_credentials_json() {
   local target=$1 include_runtime=${2:-false} include_bootstrap=${3:-true} parent temp
   parent=$(dirname "$target")
-  assert_no_symlink_path_components "$target" credential || return 1
+  temp=$(credential_temp_file "$target") || return 1
   # A custom file like ./keys.json must not chmod an unrelated directory.
-  # Only the managed runtime and OpenClaw directories get tightened on rerun.
   if [[ "$parent" == "$NOOSPHERE_HOME" || "$parent" == "$SECRETS_DIR" ]]; then
-    install -d -m 700 "$parent" || return 1
-  else
-    mkdir -p -m 700 -- "$parent" || return 1
+    chmod 700 -- "$parent" || { rm -f -- "$temp"; return 1; }
   fi
-  assert_no_symlink_path_components "$target" credential || return 1
-  [[ ! -L "$target" ]] || {
-    echo "Refusing symlinked credential target: $target" >&2
-    return 1
-  }
-  temp=$(mktemp "$parent/.credentials.XXXXXX")
   CREDENTIALS_EXISTING_TARGET="$target" \
   CREDENTIALS_BASE_URL="$APP_URL" \
   CREDENTIALS_API_KEY="$INTEGRATION_API_KEY" \
@@ -219,9 +233,11 @@ write_credentials_json() {
       }
       fs.writeFileSync(target, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
     ' "$temp" || { rm -f "$temp"; return 1; }
-  chmod 600 "$temp"
-  assert_no_symlink_path_components "$target" credential || return 1
-  mv "$temp" "$target"
+  if ! chmod 600 "$temp" || ! assert_no_symlink_path_components "$target" credential ||
+     ! mv -T -- "$temp" "$target"; then
+    rm -f -- "$temp"
+    return 1
+  fi
 }
 
 validated_local_app_url() {
@@ -1619,10 +1635,10 @@ running_installer_container() {
 # The default key is read again just before provisioning to avoid stale input.
 read_integration_credentials() {
   local runtime_file=''
-  assert_no_symlink_path_components "$NOOSPHERE_CREDENTIALS_FILE" credential || return 1
+  check_credential_output "$NOOSPHERE_CREDENTIALS_FILE" || return 1
   if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
     runtime_file=$SECRETS_FILE
-    assert_no_symlink_path_components "$runtime_file" credential || return 1
+    check_credential_output "$runtime_file" || return 1
   fi
   BOOTSTRAP_KEY="$API_KEY" CREDENTIALS_FILE="$NOOSPHERE_CREDENTIALS_FILE" RUNTIME_FILE="$runtime_file" \
     INSTALLER_INTEGRATIONS="${NOOSPHERE_INSTALLER_INTEGRATIONS:-}" node - "$1" <<'NODE'
@@ -1878,18 +1894,25 @@ API_KEY="${API_KEY:-$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_
 INTEGRATION_API_KEY=""
 NOOSPHERE_BOOTSTRAP_SECRETS_FILE="${NOOSPHERE_BOOTSTRAP_SECRETS_FILE:-$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_SECRETS_FILE)}"
 
-# Check the host file before reading any fallback settings from it.
-if [[ -e "$SECRETS_FILE" || -L "$SECRETS_FILE" ]]; then
+# A complete core-only installation does not depend on OpenClaw files. The
+# output is checked separately when the operator selects OpenClaw.
+if [[ -z "$POSTGRES_PASSWORD" || -z "$POSTGRES_MIGRATION_PASSWORD" || -z "$POSTGRES_APP_PASSWORD" ||
+      -z "$POSTGRES_HYBRID_ADMIN_PASSWORD" || -z "$POSTGRES_HYBRID_WORKER_PASSWORD" ||
+      -z "$NEXTAUTH_SECRET" || -z "$ADMIN_PASSWORD" || -z "$API_KEY" ]]; then
   assert_no_symlink_path_components "$SECRETS_FILE" credential || exit 1
+  if [[ -e "$SECRETS_FILE" && ! -f "$SECRETS_FILE" ]]; then
+    echo 'Expected a regular OpenClaw secret file for fallback settings.' >&2
+    exit 1
+  fi
+  POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(json_get "$SECRETS_FILE" postgresPassword)}"
+  POSTGRES_MIGRATION_PASSWORD="${POSTGRES_MIGRATION_PASSWORD:-$(json_get "$SECRETS_FILE" postgresMigrationPassword)}"
+  POSTGRES_APP_PASSWORD="${POSTGRES_APP_PASSWORD:-$(json_get "$SECRETS_FILE" postgresAppPassword)}"
+  POSTGRES_HYBRID_ADMIN_PASSWORD="${POSTGRES_HYBRID_ADMIN_PASSWORD:-$(json_get "$SECRETS_FILE" postgresHybridAdminPassword)}"
+  POSTGRES_HYBRID_WORKER_PASSWORD="${POSTGRES_HYBRID_WORKER_PASSWORD:-$(json_get "$SECRETS_FILE" postgresHybridWorkerPassword)}"
+  NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(json_get "$SECRETS_FILE" nextAuthSecret)}"
+  ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(json_get "$SECRETS_FILE" adminPassword)}"
+  API_KEY="${API_KEY:-$(json_get "$SECRETS_FILE" apiKey)}"
 fi
-POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(json_get "$SECRETS_FILE" postgresPassword)}"
-POSTGRES_MIGRATION_PASSWORD="${POSTGRES_MIGRATION_PASSWORD:-$(json_get "$SECRETS_FILE" postgresMigrationPassword)}"
-POSTGRES_APP_PASSWORD="${POSTGRES_APP_PASSWORD:-$(json_get "$SECRETS_FILE" postgresAppPassword)}"
-POSTGRES_HYBRID_ADMIN_PASSWORD="${POSTGRES_HYBRID_ADMIN_PASSWORD:-$(json_get "$SECRETS_FILE" postgresHybridAdminPassword)}"
-POSTGRES_HYBRID_WORKER_PASSWORD="${POSTGRES_HYBRID_WORKER_PASSWORD:-$(json_get "$SECRETS_FILE" postgresHybridWorkerPassword)}"
-NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(json_get "$SECRETS_FILE" nextAuthSecret)}"
-ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(json_get "$SECRETS_FILE" adminPassword)}"
-API_KEY="${API_KEY:-$(json_get "$SECRETS_FILE" apiKey)}"
 
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(random_secret 32)}"
 POSTGRES_MIGRATION_PASSWORD="${POSTGRES_MIGRATION_PASSWORD:-$(random_secret 32)}"
