@@ -583,8 +583,7 @@ expect(
     !applicationDockerfile.includes("/app/scripts ./scripts"),
   "the production image must carry only the Phase B worker runtime scripts, not the repository script tree",
 );
-for (const composePath of ["docker-compose.yml", "docker-compose.noosphere.yml"]) {
-  const compose = read(composePath);
+function checkWorkerLogging(composePath, compose) {
   const workerBlock = composeServiceBlock(compose, "hybrid-worker");
   // A missing service and a missing cap are different failures: the first
   // means the worker was renamed or dropped, the second means the cap was
@@ -600,10 +599,15 @@ for (const composePath of ["docker-compose.yml", "docker-compose.noosphere.yml"]
       composePath + " must cap the hybrid worker's json-file diagnostics",
     );
   }
+}
+checkWorkerLogging("install-openclaw.sh", installer);
+for (const composePath of ["docker-compose.yml", "docker-compose.noosphere.yml"]) {
+  const compose = read(composePath);
+  checkWorkerLogging(composePath, compose);
   expect(
     compose.includes("hybrid-worker:") &&
       compose.includes('profiles: ["hybrid"]') &&
-    compose.includes("noosphere_hybrid_worker_login:") &&
+      compose.includes("noosphere_hybrid_worker_login:") &&
       compose.includes("export NOOSPHERE_HYBRID_ADMIN_DATABASE_URL=") &&
       compose.includes("export NOOSPHERE_HYBRID_WORKER_DATABASE_URL=") &&
       compose.includes("NOOSPHERE_HYBRID_PROVIDER_CONFIG_B64") &&

@@ -8,7 +8,7 @@ const DEFAULT_LOG_TAIL = 80;
 const VERIFIED_INSTALLER_REF = "cb067672a875ec168878cce689b3e64d06a724b5";
 const VERIFIED_INSTALLER_SHA256 = "e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257";
 const VERIFIED_BACKEND_SHA256 = "7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a";
-const VERIFIED_NOOSPHERE_VERSION = "1.15.3";
+const VERIFIED_NOOSPHERE_VERSION = "1.15.4";
 const VERIFIED_INSTALLER_URL = `https://raw.githubusercontent.com/SweetSophia/noosphere/${VERIFIED_INSTALLER_REF}/install.sh`;
 export function getVerifiedInstallerCommands() {
     return [
