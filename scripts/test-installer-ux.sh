@@ -178,7 +178,7 @@ touch "$tmp/home/.hermes/plugins/noosphere/stale.py" "$tmp/home/.hermes/skills/n
 printf '%s\n' 'KEEP_ME=yes' > "$tmp/home/.hermes/.env"
 chmod 644 "$tmp/home/.hermes/.env"
 
-env "${common_env[@]}" bash "$launcher" \
+env -u NOOSPHERE_INSTALLER_INTEGRATIONS "${common_env[@]}" bash "$launcher" \
   --non-interactive --with hermes,opencode,kilocode > "$tmp/install.out"
 
 test "$(<"$tmp/backend-mode.txt")" = false

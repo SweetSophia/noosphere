@@ -11,6 +11,8 @@ const backend = fileURLToPath(new URL("../install-openclaw.sh", import.meta.url)
 const bootstrap = "noo_fixture_bootstrap";
 const defaultKey = "noo_fixture_default";
 const toolKey = "noo_fixture_tool";
+const appId = "a".repeat(64);
+const dbId = "b".repeat(64);
 const hash = (key) => createHash("sha256").update(key).digest("hex");
 
 function installFixture(t, options = {}) {
@@ -21,7 +23,9 @@ function installFixture(t, options = {}) {
   const bootstrapKey = options.bootstrapKey ?? bootstrap;
   mkdirSync(bin);
   mkdirSync(backup, { recursive: true });
-  writeFileSync(path.join(root, ".env"), `NOOSPHERE_BOOTSTRAP_API_KEY=${bootstrapKey}\n`, { mode: 0o600 });
+  if (options.persisted !== false) {
+    writeFileSync(path.join(root, ".env"), `NOOSPHERE_BOOTSTRAP_API_KEY=${bootstrapKey}\n`, { mode: 0o600 });
+  }
   const sourceCompose = "# fixture source compose\n";
   writeFileSync(path.join(root, "docker-compose.yml"), sourceCompose);
   writeFileSync(path.join(root, "credentials.json"), JSON.stringify({
@@ -36,28 +40,37 @@ function installFixture(t, options = {}) {
 set -euo pipefail
 case "$*" in
   'compose version') ;;
-  'ps --filter name=^/noosphere-openclaw-db$ --format {{.ID}}')
-    if [[ $FIXTURE_DB == running ]]; then echo 1234567890ab; fi ;;
-  'ps --filter name=^/noosphere-openclaw-app$ --format {{.ID}}')
-    if [[ $FIXTURE_APP == running ]]; then echo ab1234567890; fi ;;
-  'inspect --format '*'/var/lib/postgresql/data'*' 1234567890ab')
+  'ps --no-trunc --filter name=^/noosphere-openclaw-db$ --format {{.ID}}')
+    if grep -qx stop "$FIXTURE_TRACE" && [[ $FIXTURE_REPLACE_DB == true ]]; then
+      echo ${"c".repeat(64)}
+    elif [[ $FIXTURE_DB == running ]]; then echo ${dbId}; fi ;;
+  'ps --no-trunc --filter name=^/noosphere-openclaw-app$ --format {{.ID}}')
+    if [[ $FIXTURE_APP == running ]] && ! grep -qx stop "$FIXTURE_TRACE"; then echo ${appId}; fi ;;
+  'inspect --format '*'/var/lib/postgresql/data'*' ${dbId}')
     printf '%s\\n' "$FIXTURE_VOLUME" ;;
   'inspect noosphere-openclaw-db')
     [[ $FIXTURE_DB != absent ]] ;;
-  'inspect noosphere-openclaw-app')
-    [[ $FIXTURE_APP == running ]] ;;
-  'inspect noosphere-openclaw-app --format {{.State.Running}}')
-    echo true ;;
+  'inspect --format {{.Id}} {{.State.Status}} noosphere-openclaw-app')
+    echo "$FIXTURE_STOPPED_APP" ;;
   'volume inspect noosphere_postgres_data')
     [[ $FIXTURE_DB != absent ]] ;;
-  'exec -i -e PGCONNECT_TIMEOUT=5 -e PGOPTIONS=-c statement_timeout=5000 1234567890ab psql -XAtq -w -v ON_ERROR_STOP=1 -U noosphere -d noosphere')
+  'exec -i -e PGCONNECT_TIMEOUT=5 -e PGOPTIONS=-c statement_timeout=5000 ${dbId} psql -XAtq -w -v ON_ERROR_STOP=1 -U noosphere -d noosphere')
+    if grep -qx stop "$FIXTURE_TRACE"; then
+      FIXTURE_PROBE=$FIXTURE_AFTER_STOP
+    elif grep -qx probe "$FIXTURE_TRACE"; then
+      FIXTURE_PROBE=$FIXTURE_BEFORE_STOP
+    fi
     echo probe >> "$FIXTURE_TRACE"
     cat > "$FIXTURE_SQL"
     [[ $FIXTURE_PROBE != error ]] || exit 2
     printf '%s\\n' "$FIXTURE_PROBE" ;;
-  'stop --time 60 noosphere-openclaw-app')
+  'stop --time 60 ${appId}')
     echo stop >> "$FIXTURE_TRACE" ;;
-  'compose pull') exit 42 ;;
+  'start ${appId}')
+    echo restart >> "$FIXTURE_TRACE"
+    [[ $FIXTURE_RESTART == success ]] ;;
+  'compose pull') echo pull >> "$FIXTURE_TRACE"; [[ $FIXTURE_PULL == success ]] ;;
+  'compose up -d db redis') exit 42 ;;
   *) echo "unexpected fixture Docker command" >&2; exit 93 ;;
 esac
 `, { mode: 0o700 });
@@ -84,7 +97,7 @@ reconcile_postgres_controller_before_configuration() { :; }
 route_postgres_install_transition() {
   if [[ $existing_switch_required == true ]]; then
     echo controller >> "$FIXTURE_TRACE"
-    exit 42
+    if [[ $FIXTURE_CONTROLLER != complete ]]; then exit 42; fi
   fi
 }
 main
@@ -108,7 +121,14 @@ main
       ...(options.fullAccess === undefined ? {} : { NOOSPHERE_BOOTSTRAP_FULL_ACCESS: options.fullAccess }),
       FIXTURE_TRACE: trace,
       FIXTURE_SQL: sql,
-      FIXTURE_PROBE: (options.probe ?? "scoped|f").replace("|", "\n"),
+      FIXTURE_PROBE: options.probe ?? "scoped\nf",
+      FIXTURE_BEFORE_STOP: options.beforeStop ?? options.probe ?? "scoped\nf",
+      FIXTURE_AFTER_STOP: options.afterStop ?? options.probe ?? "scoped\nf",
+      FIXTURE_REPLACE_DB: String(options.replaceDatabase ?? false),
+      FIXTURE_STOPPED_APP: options.stoppedApp ?? `${appId} exited`,
+      FIXTURE_PULL: options.pull ?? "success",
+      FIXTURE_RESTART: options.restart ?? "success",
+      FIXTURE_CONTROLLER: options.controller ?? "halt",
       FIXTURE_DB: options.database ?? "running",
       FIXTURE_APP: options.app ?? "running",
       FIXTURE_VOLUME: options.volume ?? "noosphere_postgres_data",
@@ -122,6 +142,8 @@ main
     output,
     trace: readFileSync(trace, "utf8").trim(),
     sql: readFileSync(sql, "utf8"),
+    fullAccess: readFileSync(path.join(root, "docker-compose.yml"), "utf8")
+      .match(/^      NOOSPHERE_BOOTSTRAP_FULL_ACCESS: "(true|false)"$/m)?.[1],
     composeUnchanged: readFileSync(path.join(root, "docker-compose.yml"), "utf8") === sourceCompose,
   };
 }
@@ -129,7 +151,7 @@ main
 for (const switchRequired of [false, true]) {
   const boundary = switchRequired ? "transition handoff" : "app stop";
   test(`a revoked bootstrap key is rejected before ${boundary}`, (t) => {
-    const result = installFixture(t, { switchRequired, probe: "revoked|f" });
+    const result = installFixture(t, { switchRequired, probe: "revoked\nf" });
     assert.match(result.output, /Bootstrap preflight: the selected credential is revoked/);
     assert.equal(result.status, 1, result.output);
     assert.equal(result.trace, "probe");
@@ -140,7 +162,8 @@ for (const switchRequired of [false, true]) {
 test("an active scoped bootstrap key can proceed when the selected credentials can be reused", (t) => {
   const result = installFixture(t, { integrations: "openclaw,opencode" });
   assert.equal(result.status, 42, result.output);
-  assert.equal(result.trace, "probe\nstop");
+  assert.equal(result.trace, "probe\npull\nprobe\nstop\nprobe");
+  assert.equal(result.fullAccess, "false");
   assert.ok(result.sql.includes(hash(bootstrap)));
   assert.ok(result.sql.includes(`${hash(defaultKey)},${hash(toolKey)}`));
   assert.ok(!result.sql.includes(hash("noo_fixture_unselected")));
@@ -148,34 +171,35 @@ test("an active scoped bootstrap key can proceed when the selected credentials c
 });
 
 test("a scoped key is rejected before shutdown when an integration key needs provisioning", (t) => {
-  const result = installFixture(t, { integrations: "opencode", probe: "scoped|t" });
+  const result = installFixture(t, { integrations: "opencode", probe: "scoped\nt" });
   assert.match(result.output, /Bootstrap preflight: creating an integration key requires ADMIN and full scope/);
   assert.equal(result.status, 1, result.output);
   assert.equal(result.trace, "probe");
 });
 
 test("a bootstrap key with the wrong format is rejected when key creation is needed", (t) => {
-  const result = installFixture(t, { bootstrapKey: "unusable_fixture_key", probe: "admin|t" });
+  const result = installFixture(t, { bootstrapKey: "unusable_fixture_key", probe: "admin\nt" });
   assert.match(result.output, /Bootstrap preflight: the selected credential has an unexpected format/);
   assert.equal(result.status, 1, result.output);
   assert.equal(result.trace, "probe");
 });
 
 test("an explicit full-access request rejects an existing bound ADMIN key before shutdown", (t) => {
-  const result = installFixture(t, { fullAccess: "true", probe: "bound-admin|f" });
+  const result = installFixture(t, { fullAccess: "true", probe: "bound-admin\nf" });
   assert.match(result.output, /Bootstrap preflight: full access requires an unbound ADMIN key/);
   assert.equal(result.status, 1, result.output);
   assert.equal(result.trace, "probe");
 });
 
 test("a new key with explicit full access can be provisioned during init", (t) => {
-  const result = installFixture(t, { fullAccess: "true", probe: "absent|t" });
+  const result = installFixture(t, { fullAccess: "true", probe: "absent\nt" });
   assert.equal(result.status, 42, result.output);
-  assert.equal(result.trace, "probe\nstop");
+  assert.equal(result.trace, "probe\npull\nprobe\nstop\nprobe");
+  assert.equal(result.fullAccess, "true");
 });
 
 test("a valid bootstrap key allows the PostgreSQL transition to start after the lookup", (t) => {
-  const result = installFixture(t, { switchRequired: true, probe: "admin|t" });
+  const result = installFixture(t, { switchRequired: true, probe: "admin\nt" });
   assert.equal(result.status, 42, result.output);
   assert.equal(result.trace, "probe\ncontroller");
 });
@@ -202,13 +226,65 @@ test("a database with a different data volume is rejected before any credential 
 });
 
 test("a fresh installation does not require a live database lookup", (t) => {
-  const result = installFixture(t, { database: "absent", app: "absent", switchRequired: true });
+  const result = installFixture(t, { database: "absent", app: "absent", switchRequired: true, persisted: false });
   assert.equal(result.status, 42, result.output);
-  assert.equal(result.trace, "");
+  assert.equal(result.trace, "pull");
+  assert.equal(result.fullAccess, "true");
+});
+
+for (const switchRequired of [false, true]) {
+  test(`recheck after ${switchRequired ? "controller completion and " : ""}pull keeps the running app up`, (t) => {
+    const result = installFixture(t, { switchRequired, controller: "complete", beforeStop: "revoked\nf" });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /credential is revoked/);
+    assert.equal(result.trace, switchRequired ? "probe\ncontroller\npull\nprobe" : "probe\npull\nprobe");
+  });
+}
+
+for (const afterStop of ["revoked\nf", "scoped\nt", "error"]) {
+  test(`a failed check during shutdown restores the original app (${afterStop.split("\n")[0]})`, (t) => {
+    const result = installFixture(t, { afterStop });
+    assert.equal(result.status, 1, result.output);
+    assert.equal(result.trace, "probe\npull\nprobe\nstop\nprobe\nrestart");
+    assert.match(result.output, /Restarted the previous application container/);
+  });
+}
+
+test("a database replacement during shutdown prevents automatic recovery", (t) => {
+  const result = installFixture(t, { replaceDatabase: true });
+  assert.equal(result.status, 1, result.output);
+  assert.equal(result.trace, "probe\npull\nprobe\nstop");
+  assert.match(result.output, /database container changed/);
+});
+
+test("a replacement app with the same short ID cannot be restarted", (t) => {
+  const result = installFixture(t, { stoppedApp: `${appId.slice(0, 63)}f exited` });
+  assert.equal(result.status, 1, result.output);
+  assert.equal(result.trace, "probe\npull\nprobe\nstop");
+  assert.match(result.output, /cannot confirm that the original application container is stopped/);
+});
+
+test("a failed image pull keeps the app running", (t) => {
+  const result = installFixture(t, { pull: "fail" });
+  assert.equal(result.status, 1, result.output);
+  assert.equal(result.trace, "probe\npull");
+});
+
+test("failed recovery leaves an explicit diagnostic", (t) => {
+  const result = installFixture(t, { afterStop: "revoked\nf", restart: "fail" });
+  assert.equal(result.status, 1, result.output);
+  assert.equal(result.trace, "probe\npull\nprobe\nstop\nprobe\nrestart");
+  assert.match(result.output, /could not restart the previous application container/);
+});
+
+test("a previously stopped app is never started for recovery", (t) => {
+  const result = installFixture(t, { app: "stopped" });
+  assert.equal(result.status, 42, result.output);
+  assert.equal(result.trace, "probe\npull");
 });
 
 test("a malformed database reply stops the run before shutdown", (t) => {
-  const result = installFixture(t, { probe: "scoped|f\ntrailing" });
+  const result = installFixture(t, { probe: "scoped\nf\ntrailing" });
   assert.match(result.output, /Unexpected query result/);
   assert.equal(result.status, 1, result.output);
   assert.equal(result.trace, "probe");

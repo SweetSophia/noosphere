@@ -421,15 +421,16 @@ resolve_bootstrap_full_access() {
 # how it was reached.
 #
 # $1: the bootstrap key this run will use.
-# $2: the credential the runtime file held before this run wrote it.
+# Read the prior credential here, before either caller writes the runtime file.
 #
 # The request is read from the operator's environment only. The same knob in
 # the protected .env file governs Direct Compose; a guided install never
 # inherits it silently, so the effective value and its provenance are always
 # reported on stderr.
 resolve_guided_bootstrap_full_access() {
-  local api_key=${1:-} persisted_key=${2:-}
+  local api_key=${1:-} persisted_key
   local reused_persisted_key=false requested='' requested_set=false
+  persisted_key="$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_API_KEY)" || return 1
   if bootstrap_key_is_persisted "$api_key" "$persisted_key"; then
     reused_persisted_key=true
   fi
@@ -655,13 +656,8 @@ ensure_runtime_env_secret() {
   }
 }
 
-# Persist the runtime credential file and report the bootstrap credential the
-# file held before this run wrote it.
+# Persist settings only after resolving full access against the prior file.
 persist_runtime_env() {
-  local persisted_bootstrap_key
-  persisted_bootstrap_key="$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_API_KEY)"
-  # Propagate each failure explicitly, including when a caller captures stdout
-  # in a command substitution with errexit disabled.
   if [[ ! -f "$NOOSPHERE_HOME/.env" ]]; then
     write_runtime_env || return 1
   else
@@ -686,16 +682,12 @@ persist_runtime_env() {
     ensure_runtime_env_secret NOOSPHERE_HYBRID_QUEUE_WARNING_AGE_SECONDS "$NOOSPHERE_HYBRID_QUEUE_WARNING_AGE_SECONDS" || return 1
     ensure_runtime_env_secret NOOSPHERE_HYBRID_QUEUE_CRITICAL_AGE_SECONDS "$NOOSPHERE_HYBRID_QUEUE_CRITICAL_AGE_SECONDS" || return 1
   fi
-  printf '%s' "$persisted_bootstrap_key"
 }
 
 if [[ "${NOOSPHERE_INSTALLER_TEST_MODE:-}" == bootstrap-full-access ]]; then
-  # Regression seam: exercise the guided full-scope decision against a fixture
-  # runtime home through the same persist/decide path as a real install. The
-  # suite asserts the fresh-install and persisted-credential outcomes here so
-  # the wiring, not only the helper, stays covered.
-  persisted_bootstrap_key="$(persist_runtime_env)"
-  resolve_guided_bootstrap_full_access "${API_KEY:-}" "$persisted_bootstrap_key"
+  # Exercise credential resolution and persistence without a Docker daemon.
+  resolve_guided_bootstrap_full_access "${API_KEY:-}" || exit 1
+  persist_runtime_env || exit 1
   printf 'bootstrap_full_access=%s\n' "$BOOTSTRAP_FULL_ACCESS"
   exit 0
 fi
@@ -1579,22 +1571,28 @@ capture_article_verification_floor() {
   printf '%s\n' "$count"
 }
 
-preflight_bootstrap_credential() {
-  local full_access=$1 db_id app_id volume hashes bootstrap_hash integration_hashes result state needs_key
-  if ! db_id=$(timeout 10s docker ps --filter 'name=^/noosphere-openclaw-db$' --format '{{.ID}}'); then
-    echo 'Bootstrap preflight: could not determine the managed database state.' >&2
+running_installer_container() {
+  local id
+  if ! id=$(timeout 10s docker ps --no-trunc --filter "name=^/noosphere-openclaw-$1$" --format '{{.ID}}') ||
+     [[ -n "$id" && ! "$id" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Bootstrap preflight: could not determine the managed $1 container state." >&2
     return 1
   fi
+  printf '%s' "$id"
+}
+
+preflight_bootstrap_credential() {
+  local full_access=$1 db_id=${2:-} app_id volume hashes bootstrap_hash integration_hashes result state needs_key
   if [[ -z "$db_id" ]]; then
-    if ! app_id=$(timeout 10s docker ps --filter 'name=^/noosphere-openclaw-app$' --format '{{.ID}}'); then
-      echo 'Bootstrap preflight: could not determine the application state.' >&2
-      return 1
-    fi
+    db_id=$(running_installer_container db) || return 1
+  fi
+  if [[ -z "$db_id" ]]; then
+    app_id=$(running_installer_container app) || return 1
     [[ -z "$app_id" ]] && return 0
     echo 'Bootstrap preflight: the managed database is not running. Restore database service before upgrading the running app.' >&2
     return 1
   fi
-  if [[ ! "$db_id" =~ ^[0-9a-f]{12,64}$ ]] ||
+  if [[ ! "$db_id" =~ ^[0-9a-f]{64}$ ]] ||
      ! volume=$(timeout 10s docker inspect --format '{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/var/lib/postgresql/data")}}{{.Name}}{{end}}{{end}}' "$db_id") ||
      [[ "$volume" != noosphere_postgres_data ]]; then
     echo 'Bootstrap preflight: the database container does not mount noosphere_postgres_data.' >&2
@@ -1690,7 +1688,23 @@ SQL
   fi
 }
 
+# Never recreate containers for recovery or cross a database replacement.
+# This check is only valid before Compose or init has changed the stack.
+verify_stopped_upgrade_pair() {
+  local app_id=$1 db_id=$2 current_db app_state
+  if ! current_db=$(running_installer_container db) || [[ "$current_db" != "$db_id" ]]; then
+    echo 'Bootstrap preflight: the database container changed or stopped. Check the stack before manually restarting the app.' >&2
+    return 1
+  fi
+  if ! app_state=$(timeout 10s docker inspect --format '{{.Id}} {{.State.Status}}' noosphere-openclaw-app) ||
+     [[ "$app_state" != "$app_id exited" ]]; then
+    echo 'Bootstrap preflight: cannot confirm that the original application container is stopped. Inspect the stack before retrying.' >&2
+    return 1
+  fi
+}
+
 main() {
+local app_id db_id
 case "$NOOSPHERE_INSTALL_OPENCLAW" in
   true|false) ;;
   *) echo 'NOOSPHERE_INSTALL_OPENCLAW must be exactly true or false.' >&2; exit 1 ;;
@@ -1922,15 +1936,14 @@ export NOOSPHERE_BOOTSTRAP_API_KEY="$API_KEY"
 # Check before persisting new settings or giving a new transition permission to
 # stop the writer. Previously interrupted controller runs reconcile above.
 # Resolve against the runtime file before a fresh install writes its new key.
-persisted_bootstrap_key="$(env_get_secret "$NOOSPHERE_HOME/.env" NOOSPHERE_BOOTSTRAP_API_KEY)"
-resolve_guided_bootstrap_full_access "${API_KEY:-}" "$persisted_bootstrap_key"
+resolve_guided_bootstrap_full_access "${API_KEY:-}" || exit 1
 preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" || exit 1
 
 # Persist the effective role credentials atomically. This is append-only for
 # an older file without the A3 keys, while an explicit password rotation must
 # replace the corresponding assignment so the next restart cannot fall back
 # to a stale credential. The decision above already captured the prior key.
-persist_runtime_env >/dev/null || exit 1
+persist_runtime_env || exit 1
 
 new_install_required=false
 existing_switch_required=false
@@ -2259,13 +2272,33 @@ route_postgres_install_transition
 # the candidate with the application stopped. This is what upgrades released
 # v1.11 data and is intentionally idempotent on rerun.
 cd "$NOOSPHERE_HOME"
-if docker inspect noosphere-openclaw-app >/dev/null 2>&1 &&
-   [[ "$(docker inspect noosphere-openclaw-app --format '{{.State.Running}}')" == true ]]; then
+docker compose pull
+app_id=$(running_installer_container app) || exit 1
+if [[ -n "$app_id" ]]; then
+  # The pull or a controller transition can take long enough for an operator
+  # to change the keys. Check again while we can still leave the app running.
+  db_id=$(running_installer_container db) || exit 1
+  if [[ -z "$db_id" ]]; then
+    echo 'Bootstrap preflight: the managed database is not running.' >&2
+    exit 1
+  fi
+  preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" "$db_id" || exit 1
   echo "Stopping Noosphere app before schema/bootstrap work..."
-  docker stop --time 60 noosphere-openclaw-app >/dev/null
+  docker stop --time 60 "$app_id" >/dev/null || exit 1
+  # A request can still commit during graceful shutdown. Recheck with the
+  # managed writer stopped, while restarting its exact container is safe.
+  verify_stopped_upgrade_pair "$app_id" "$db_id" || exit 1
+  if ! preflight_bootstrap_credential "$BOOTSTRAP_FULL_ACCESS" "$db_id"; then
+    verify_stopped_upgrade_pair "$app_id" "$db_id" || exit 1
+    if timeout 60s docker start "$app_id" >/dev/null; then
+      echo 'Restarted the previous application container. Verify its health before retrying.' >&2
+    else
+      echo 'Bootstrap preflight: could not restart the previous application container. Check Docker and restore service manually.' >&2
+    fi
+    exit 1
+  fi
 fi
 echo "Starting Noosphere at ${APP_URL}..."
-docker compose pull
 docker compose up -d db redis
 wait_for_container_healthy noosphere-openclaw-db 60
 wait_for_container_healthy noosphere-openclaw-redis 30
