@@ -15,10 +15,10 @@ const verifyReleaseArtifacts = process.argv.includes("--verify-release-assets");
 const verifyReleaseFiles = process.argv.includes("--verify-release-files");
 const releaseRoot = resolve(process.cwd());
 const immutableHelperRef = "9da4af0a7b2275aa91eecd102095e0e470bbb0e3";
-const guidedInstallerRef = "5b8c0e2bfb6cf541e662f99baa164fc7bbdeec50";
-const guidedInstallerSha256 = "70ed582d9d29c0d72737d55f26bdc4e1b4fbcd13e2910c2bd18820b4cf98135d";
-const guidedBackendRef = "5b8c0e2bfb6cf541e662f99baa164fc7bbdeec50";
-const guidedBackendSha256 = "daf42366802e836d6986c3e023a2726daec9b588b86210f872c8c6aaabe989ff";
+const guidedInstallerRef = "1a5bbed8420618e95e62582b13d8b00828c5bc1a";
+const guidedInstallerSha256 = "c2bb3a048081ab0ff355a36499dd7c0e860b97a3fce0f5c075c647e95b4c447e";
+const guidedBackendRef = "1a5bbed8420618e95e62582b13d8b00828c5bc1a";
+const guidedBackendSha256 = "2e4f6fb6acb8fefff043e7e85ce15ae584bc318abb7122948ced38eaea0d77b9";
 const publishedFallbackRef = "d0cef60aad8a0f5dea8ed4d2dc2e6f93629dab29";
 const publishedFallbackSha256 = "04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952";
 const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noosphere";
@@ -715,7 +715,7 @@ const installerLockReacquisition = transitionRoute.indexOf(
 );
 const controllerCompletion = transitionRoute.indexOf("controller_transition_completed=true");
 const newInstallBlock = transitionRoute.indexOf('if [[ "$new_install_required" == true ]]');
-const recoveredSwitchResume = installer.indexOf('if [[ "$resume_recovered_switch" == true ]]');
+const recoveredSwitchResume = installer.indexOf('.mode == "switch" and .phase == "recovered"');
 const composeTemplatePublish = installer.indexOf('cat > "$compose_target"');
 expect(
   transitionRouteMatch !== null &&
@@ -838,11 +838,14 @@ expect(
   "existing-volume transitions must provision released v1.11 database roles with the candidate role-only helper before controller preparation",
 );
 expect(
-  recoveredSwitchResume >= 0 &&
+  recoveredSwitchResume > earlyControllerReconciliation &&
+    installer.indexOf('exit "$recovered_exit"') > recoveredSwitchResume &&
+    installer.indexOf("  need openclaw", installerMain) > installer.indexOf('exit "$recovered_exit"') &&
+    firstRuntimeSecretWrite > recoveredSwitchResume &&
     composeTemplatePublish > recoveredSwitchResume &&
     installer.includes("Finalizing the verified PostgreSQL source recovery") &&
-    installer.includes('exit "$recovered_exit"'),
-  "install-openclaw.sh must finalize durable source recovery before publishing the candidate Compose template",
+    installer.includes("--defer-app-restart || recovered_exit=$?"),
+  "install-openclaw.sh must finalize durable source recovery before OpenClaw checks and configuration changes",
 );
 expect(
   prepareNewInstall >= 0 && finalizeNewInstall > prepareNewInstall,

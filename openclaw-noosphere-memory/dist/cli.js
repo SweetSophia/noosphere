@@ -5,13 +5,15 @@ import { NoosphereMemoryClient } from "./client.js";
 const PLUGIN_ID = "noosphere-memory";
 const DEFAULT_COMPOSE_FILE = "~/.noosphere/docker-compose.yml";
 const DEFAULT_LOG_TAIL = 80;
-const VERIFIED_INSTALLER_REF = "5b8c0e2bfb6cf541e662f99baa164fc7bbdeec50";
-const VERIFIED_INSTALLER_SHA256 = "70ed582d9d29c0d72737d55f26bdc4e1b4fbcd13e2910c2bd18820b4cf98135d";
-const VERIFIED_BACKEND_SHA256 = "daf42366802e836d6986c3e023a2726daec9b588b86210f872c8c6aaabe989ff";
+const VERIFIED_INSTALLER_REF = "1a5bbed8420618e95e62582b13d8b00828c5bc1a";
+const VERIFIED_INSTALLER_SHA256 = "c2bb3a048081ab0ff355a36499dd7c0e860b97a3fce0f5c075c647e95b4c447e";
+const VERIFIED_BACKEND_SHA256 = "2e4f6fb6acb8fefff043e7e85ce15ae584bc318abb7122948ced38eaea0d77b9";
 const VERIFIED_NOOSPHERE_VERSION = "1.15.4";
 const VERIFIED_INSTALLER_URL = `https://raw.githubusercontent.com/SweetSophia/noosphere/${VERIFIED_INSTALLER_REF}/install.sh`;
 export function getVerifiedInstallerCommands() {
     return [
+        "# This enables autoRecall even if disabled. With hook access, prompts and recent turns can go to Noosphere.",
+        "# Legacy-only hosts also get allowPromptInjection. To keep recall off, replace --with openclaw with --core-only.",
         "(",
         "  set -e",
         '  installer_dir="$(mktemp -d)"',

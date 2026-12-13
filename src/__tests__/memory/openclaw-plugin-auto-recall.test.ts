@@ -2369,12 +2369,14 @@ describe("OpenClaw Noosphere CLI helpers", () => {
   };
 
   it("prints an immutable checksum-verified installer flow", () => {
-    const commands = getVerifiedInstallerCommands();
+    const [recallWarning, legacyWarning, ...commands] = getVerifiedInstallerCommands();
+    assert.match(recallWarning, /^# .*autoRecall even if disabled/);
+    assert.match(legacyWarning, /^# .*allowPromptInjection.*--core-only/);
     const combined = commands.join("\n");
 
     assert.equal(commands.length, 13);
-    assert.match(combined, /5b8c0e2bfb6cf541e662f99baa164fc7bbdeec50/);
-    assert.match(combined, /70ed582d9d29c0d72737d55f26bdc4e1b4fbcd13e2910c2bd18820b4cf98135d/);
+    assert.match(combined, /1a5bbed8420618e95e62582b13d8b00828c5bc1a/);
+    assert.match(combined, /c2bb3a048081ab0ff355a36499dd7c0e860b97a3fce0f5c075c647e95b4c447e/);
     assert.equal(commands[0], "(");
     assert.equal(commands[1], "  set -e");
     assert.match(commands[2], /mktemp -d/);
@@ -2382,7 +2384,7 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     assert.match(commands[7], /curl .* -o \"\$installer\"/);
     assert.match(commands[8], /curl .* -o \"\$backend\"/);
     assert.match(commands[9], /sha256sum -c -/);
-    assert.match(commands[10], /daf42366802e836d6986c3e023a2726daec9b588b86210f872c8c6aaabe989ff.*sha256sum -c -/);
+    assert.match(commands[10], /2e4f6fb6acb8fefff043e7e85ce15ae584bc318abb7122948ced38eaea0d77b9.*sha256sum -c -/);
     assert.equal(
       commands[11],
       '  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw',
