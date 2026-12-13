@@ -2363,8 +2363,8 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     const combined = commands.join("\n");
 
     assert.equal(commands.length, 13);
-    assert.match(combined, /b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7/);
-    assert.match(combined, /41f5e7ecbaa6702b3919b8a7811fde5af2091caa76c5be6f46111e19c93f4a5c/);
+    assert.match(combined, /bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/);
+    assert.match(combined, /8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86/);
     assert.equal(commands[0], "(");
     assert.equal(commands[1], "  set -e");
     assert.match(commands[2], /mktemp -d/);
@@ -2372,7 +2372,7 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     assert.match(commands[7], /curl .* -o \"\$installer\"/);
     assert.match(commands[8], /curl .* -o \"\$backend\"/);
     assert.match(commands[9], /sha256sum -c -/);
-    assert.match(commands[10], /c735916941b90e5604e6f91ba8422fa2f4303027529d166b61afe2e83d56a7ef.*sha256sum -c -/);
+    assert.match(commands[10], /c9173096bb49b0267615ab74786c13ae304191ca09d13c25eeac1a4046e73fb6.*sha256sum -c -/);
     assert.equal(
       commands[11],
       '  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw',
@@ -2394,6 +2394,47 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     assert.equal(report.checks.find((check) => check.id === "hooks.allowPromptInjection")?.status, "pass");
     assert.equal(report.checks.find((check) => check.id === "api.memoryStatus")?.status, "pass");
     assert.equal(report.checks.find((check) => check.id === "docker.manualCheck")?.status, "warn");
+  });
+
+  it("recognizes current OpenClaw hook grants and respects explicit denials", async () => {
+    for (const [hooks, expected] of [
+      [{ allowConversationAccess: true, allowPromptModification: true }, "pass"],
+      [{ allowConversationAccess: true }, "pass"],
+      [{ allowPromptModification: true }, "fail"],
+      [{ allowPromptModification: false, allowConversationAccess: true }, "fail"],
+      [{ allowPromptInjection: true, allowConversationAccess: false }, "fail"],
+    ] as const) {
+      const report = await buildNoosphereDoctorReport(rawConfig, {
+        plugins: { entries: { "noosphere-memory": { hooks } } },
+      }, { fetchImpl, client });
+      assert.equal(report.checks.find((check) => check.id === "hooks.allowPromptInjection")?.status, expected, JSON.stringify(hooks));
+    }
+  });
+
+  it("reports a host-owned SecretRef without reading it or falling back to another credential", async () => {
+    const ref = { ...rawConfig, apiKey: { source: "file", provider: "private-fixture", id: "/apiKey" } };
+    let calls = 0;
+    const options = { fetchImpl, client: { async status() { calls++; return client.status(); } } };
+    const report = await buildNoosphereDoctorReport(ref, rootConfig, options);
+    const status = await buildNoosphereStatusReport(ref, rootConfig, options);
+    assert.equal(calls, 0);
+    assert.equal(report.ok, false);
+    assert.equal(status.ok, false);
+    assert.equal(status.health?.ok, true);
+    assert.equal(status.apiKeyConfigured, false);
+    assert.match(status.credentialIssue ?? "", /SecretRef/);
+    assert.match(report.checks.find((check) => check.id === "config.apiKey")?.message ?? "", /SecretRef/);
+    assert.doesNotMatch(JSON.stringify([report, status]), /private-fixture/);
+    await assert.rejects(
+      buildNoosphereStatusReport({ ...ref, baseUrl: "http://example.org" }, rootConfig, options),
+      /HTTPS/,
+    );
+  });
+
+  it("does not demand hook permissions when local auto-recall is off and the DB enables it", async () => {
+    const report = await buildNoosphereDoctorReport({ ...rawConfig, autoRecall: false }, {}, { fetchImpl, client });
+    assert.equal(report.ok, true);
+    assert.equal(report.checks.find((check) => check.id === "hooks.allowPromptInjection")?.status, "warn");
   });
 
   it("flags missing prompt-injection permission as a doctor failure", async () => {

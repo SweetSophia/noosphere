@@ -27,6 +27,10 @@ provider and the guided installer together.
   so clean npm installs resolve cross-spawn 7.1.2.
 - Reference the bundled OpenClaw helper by its exact release version so
   `npm ls --all` can validate a fresh install outside the source checkout.
+- Support explicit OpenClaw capability consent and preserve current host
+  hook permissions. Review [conversation access](https://github.com/SweetSophia/noosphere/blob/master/docs/OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#conversation-hook-permissions)
+  before using automatic recall. Standalone diagnostics explain unresolved
+  gateway credentials without reading the secret provider.
 - Preserve the disk-budget diagnostic when the TOML qualification test runner
   exits before writing its first trace entry.
 

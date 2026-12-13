@@ -364,8 +364,8 @@ exists with all six installer assets (source merge alone does not publish them):
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
-    # Installer commit: b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7
-    # Expected SHA-256: 41f5e7ecbaa6702b3919b8a7811fde5af2091caa76c5be6f46111e19c93f4a5c
+    # Installer commit: bca7ae5f04bf1acab4078da3c3c1080cf4c409cd
+    # Expected SHA-256: 8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86
     (
       set -e
       installer_dir="$(mktemp -d)"
@@ -373,10 +373,10 @@ before running this block. The version-bound default does not reuse a persisted 
       installer="$installer_dir/install.sh"
       backend="$installer_dir/install-openclaw.sh"
       unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-      curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7/install.sh -o "$installer"
-      curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7/install-openclaw.sh -o "$backend"
-      printf '%s  %s\n' '41f5e7ecbaa6702b3919b8a7811fde5af2091caa76c5be6f46111e19c93f4a5c' "$installer" | sha256sum -c -
-      printf '%s  %s\n' 'c735916941b90e5604e6f91ba8422fa2f4303027529d166b61afe2e83d56a7ef' "$backend" | sha256sum -c -
+      curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/install.sh -o "$installer"
+      curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/install-openclaw.sh -o "$backend"
+      printf '%s  %s\n' '8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86' "$installer" | sha256sum -c -
+      printf '%s  %s\n' 'c9173096bb49b0267615ab74786c13ae304191ca09d13c25eeac1a4046e73fb6' "$backend" | sha256sum -c -
       NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
       openclaw noosphere doctor
       openclaw noosphere status
@@ -400,14 +400,15 @@ state that contract explicitly while preserving override support:
     APP_URL=http://127.0.0.1:6578 \
     bash install-openclaw.sh
 
-For auto-recall, OpenClaw must allow prompt injection for the plugin:
+For automatic recall on OpenClaw 2026.11.10, review the [hook permissions](https://docs.openclaw.ai/plugins/hooks) first. Only grant these permissions if the plugin may read conversation content and modify prompts.
 
     {
       "plugins": {
         "entries": {
           "noosphere-memory": {
             "hooks": {
-              "allowPromptInjection": true
+              "allowConversationAccess": true,
+              "allowPromptModification": true
             }
           }
         }

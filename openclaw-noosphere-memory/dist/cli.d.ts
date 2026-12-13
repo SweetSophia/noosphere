@@ -18,6 +18,7 @@ export interface NoosphereStatusReport {
     ok: boolean;
     baseUrl: string;
     apiKeyConfigured: boolean;
+    credentialIssue?: string;
     health?: {
         ok: boolean;
         status?: number;

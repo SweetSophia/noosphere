@@ -10,7 +10,7 @@ import { createNoosphereSaveTool } from "./tools/save.js";
 import { createNoosphereStatusTool } from "./tools/status.js";
 import { createNoosphereTopicCreateTool } from "./tools/topic-create.js";
 import { createNoosphereTopicsTool } from "./tools/topics.js";
-import { isRecord, readBoolean } from "./config.js";
+import { isRecord, isSecretRef, readBoolean, resolveNoosphereEndpoint } from "./config.js";
 export default definePluginEntry({
     id: "noosphere-memory",
     name: "Noosphere Memory Bridge",
@@ -29,8 +29,14 @@ export default definePluginEntry({
         }
         if (api.registrationMode === "cli-metadata")
             return;
-        // Pre-create the default context for CLI hooks (no agent context needed)
-        const defaultContext = createNoosphereClientContextForAgent(api.pluginConfig, "unknown", api.config);
+        // CLI discovery can receive the source config before the gateway resolves
+        // its SecretRefs. Keep discovery available without reading any provider.
+        const unresolved = isRecord(api.pluginConfig) && isSecretRef(api.pluginConfig.apiKey);
+        if (unresolved)
+            resolveNoosphereEndpoint(api.pluginConfig, process.env);
+        const defaultContext = unresolved
+            ? undefined
+            : createNoosphereClientContextForAgent(api.pluginConfig, "unknown", api.config);
         // Register all tools as FACTORIES so they get agentId at execution time.
         // Each time a tool is invoked, the factory is called with the current
         // tool context containing the agent's id, and we build a per-agent
@@ -69,7 +75,7 @@ export default definePluginEntry({
         api.registerTool(createNoosphereStatusTool(api.pluginConfig, defaultContext));
         if (typeof api.registerMemoryCorpusSupplement === "function" &&
             shouldRegisterDefaultCorpusSupplement(api.pluginConfig) &&
-            defaultContext.config.apiKey) {
+            defaultContext?.config.apiKey) {
             api.registerMemoryCorpusSupplement(createNoosphereCorpusSupplement(defaultContext, api.logger));
         }
         else if (typeof api.registerMemoryCorpusSupplement === "function") {

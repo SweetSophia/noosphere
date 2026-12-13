@@ -24,7 +24,9 @@ If Noosphere is already running, create an OpenClaw-specific WRITE key at
 openclaw plugins install npm:@sweetsophia/openclaw-noosphere-memory@1.15.4 --pin
 ```
 
-Then [configure the plugin](#configuration) with that key. See the
+If the host asks for capability consent, review the package and repeat the
+command with `--accept-capabilities` only if you approve. Then
+[configure the plugin](#configuration) with that key. See the
 [full OpenClaw guide on GitHub](https://github.com/SweetSophia/noosphere/tree/master/openclaw-noosphere-memory)
 for remote setup and configuration details.
 
@@ -48,9 +50,6 @@ per-agent keys:
           maxInjectedTokens: 1000,
           recallInjectionPosition: "system-prepend",
           autoRecallTimeoutMs: 5000
-        },
-        hooks: {
-          allowPromptInjection: true
         }
       }
     }
@@ -120,9 +119,12 @@ ADMIN key or a key with `*` scope for routine agent recall/save operations.
 
 ## Auto-Recall
 
-Set `autoRecall: true` and `hooks.allowPromptInjection: true` to enable
-`before_prompt_build` recall injection. The plugin config is the local enable
-gate: Noosphere DB settings can further disable or tune auto-recall, but cannot
+To use `before_prompt_build`, set `autoRecall: true` and review the
+[OpenClaw hook permissions](https://docs.openclaw.ai/plugins/hooks).
+On OpenClaw 2026.11.10 the plugin needs `hooks.allowConversationAccess: true`
+to read conversation content and `hooks.allowPromptModification` must not
+be false. Older hosts may use `hooks.allowPromptInjection` instead.
+Noosphere DB settings can further disable or tune auto-recall, but cannot
 turn it on when the plugin config has `autoRecall: false`.
 
 Auto-recall resolves the API key per agent for each hook invocation. This keeps
@@ -168,8 +170,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7
-# Expected SHA-256: 41f5e7ecbaa6702b3919b8a7811fde5af2091caa76c5be6f46111e19c93f4a5c
+# Installer commit: bca7ae5f04bf1acab4078da3c3c1080cf4c409cd
+# Expected SHA-256: 8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -177,10 +179,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/b528dd4d2cd86304bdfdbc451af0ad5b9741b9f7/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '41f5e7ecbaa6702b3919b8a7811fde5af2091caa76c5be6f46111e19c93f4a5c' "$installer" | sha256sum -c -
-  printf '%s  %s\n' 'c735916941b90e5604e6f91ba8422fa2f4303027529d166b61afe2e83d56a7ef' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'c9173096bb49b0267615ab74786c13ae304191ca09d13c25eeac1a4046e73fb6' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```

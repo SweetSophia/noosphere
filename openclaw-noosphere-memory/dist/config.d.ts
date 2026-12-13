@@ -39,6 +39,10 @@ export declare const MAX_NOOSPHERE_TIMEOUT_MS = 30000;
 export declare const DEFAULT_AUTO_RECALL_TIMEOUT_MS = 1500;
 export declare const MAX_AUTO_RECALL_TIMEOUT_MS = 5000;
 export declare function resolveNoosphereMemoryConfig(rawConfig: unknown, env?: NodeJS.ProcessEnv, rootConfig?: unknown): ResolvedNoosphereMemoryConfig;
+export declare function resolveNoosphereEndpoint(rawConfig: unknown, env: NodeJS.ProcessEnv): {
+    baseUrl: string;
+    timeoutMs: number;
+};
 /**
  * Resolve the API key for a specific agent.
  * Priority:
@@ -49,6 +53,7 @@ export declare function resolveNoosphereMemoryConfig(rawConfig: unknown, env?: N
  */
 export declare function resolveApiKeyForAgent(rawConfig: unknown, env?: NodeJS.ProcessEnv, rootConfig?: unknown, agentId?: string): string | undefined;
 export declare function redactSecret(value: string | undefined): string | undefined;
+export declare function isSecretRef(value: unknown): boolean;
 export declare function readString(value: unknown): string | undefined;
 export declare function readNumber(value: unknown): number | undefined;
 export declare function clampTimeout(value: unknown, fallback: number, max?: number): number;
