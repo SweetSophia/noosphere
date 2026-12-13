@@ -1949,7 +1949,7 @@ describe("OpenClaw Noosphere corpus supplement", () => {
 });
 
 describe("OpenClaw Noosphere client", () => {
-  it("refuses redirects before request bodies can reach another origin", async () => {
+  it("refuses redirects for authenticated requests and standalone health checks", async () => {
     let targetRequests = 0;
     let targetAuthorization: string | undefined;
     const targetBodies: Buffer[] = [];
@@ -2016,6 +2016,16 @@ describe("OpenClaw Noosphere client", () => {
       assert.equal(targetRequests, 0);
       assert.equal(targetAuthorization, undefined);
       assert.equal(Buffer.concat(targetBodies).byteLength, 0);
+
+      const standalone = {
+        baseUrl: `http://127.0.0.1:${redirectAddress.port}`,
+        apiKey: { source: "file", provider: "fixture", id: "/apiKey" },
+      };
+      const status = await buildNoosphereStatusReport(standalone, {});
+      const doctor = await buildNoosphereDoctorReport(standalone, {});
+      assert.equal(status.health?.ok, false);
+      assert.equal(doctor.checks.find((check) => check.id === "http.health")?.status, "fail");
+      assert.equal(targetRequests, 0);
     } finally {
       await Promise.all([close(redirectServer), close(targetServer)]);
     }
@@ -2363,8 +2373,8 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     const combined = commands.join("\n");
 
     assert.equal(commands.length, 13);
-    assert.match(combined, /bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/);
-    assert.match(combined, /8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86/);
+    assert.match(combined, /30e4f61da4cf6b5660a129b03f3878fca6aa1359/);
+    assert.match(combined, /2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d/);
     assert.equal(commands[0], "(");
     assert.equal(commands[1], "  set -e");
     assert.match(commands[2], /mktemp -d/);
@@ -2372,7 +2382,7 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     assert.match(commands[7], /curl .* -o \"\$installer\"/);
     assert.match(commands[8], /curl .* -o \"\$backend\"/);
     assert.match(commands[9], /sha256sum -c -/);
-    assert.match(commands[10], /c9173096bb49b0267615ab74786c13ae304191ca09d13c25eeac1a4046e73fb6.*sha256sum -c -/);
+    assert.match(commands[10], /42c72005c513d5b8482e266a935add6baef4004fa7e7edd4308fbfd00ef4522a.*sha256sum -c -/);
     assert.equal(
       commands[11],
       '  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw',
@@ -2411,7 +2421,13 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     }
   });
 
-  it("reports a host-owned SecretRef without reading it or falling back to another credential", async () => {
+  it("reports a host-owned SecretRef without reading it or falling back to another credential", async (t) => {
+    const previous = process.env.OPENCLAW_NOOSPHERE_API_KEY;
+    t.after(() => {
+      if (previous === undefined) delete process.env.OPENCLAW_NOOSPHERE_API_KEY;
+      else process.env.OPENCLAW_NOOSPHERE_API_KEY = previous;
+    });
+    process.env.OPENCLAW_NOOSPHERE_API_KEY = "synthetic-fallback";
     const ref = { ...rawConfig, apiKey: { source: "file", provider: "private-fixture", id: "/apiKey" } };
     let calls = 0;
     const options = { fetchImpl, client: { async status() { calls++; return client.status(); } } };
@@ -2424,7 +2440,7 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     assert.equal(status.apiKeyConfigured, false);
     assert.match(status.credentialIssue ?? "", /SecretRef/);
     assert.match(report.checks.find((check) => check.id === "config.apiKey")?.message ?? "", /SecretRef/);
-    assert.doesNotMatch(JSON.stringify([report, status]), /private-fixture/);
+    assert.doesNotMatch(JSON.stringify([report, status]), /private-fixture|synthetic-fallback/);
     await assert.rejects(
       buildNoosphereStatusReport({ ...ref, baseUrl: "http://example.org" }, rootConfig, options),
       /HTTPS/,

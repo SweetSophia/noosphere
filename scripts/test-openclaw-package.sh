@@ -24,3 +24,37 @@ assert.equal(adapter.dependencies[helper], adapter.version);
 assert.equal(manifest(root + "/node_modules/" + helper).version, adapter.version);
 await import(root + "/dist/tools/article-create.js");
 NODE
+
+# Supply only the host entry wrapper, then exercise the shipped registration
+# code with the same modes used by the standalone CLI and gateway.
+mkdir -p node_modules/openclaw
+printf '%s\n' '{"type":"module","exports":{"./plugin-sdk/plugin-entry":"./entry.js"}}' > node_modules/openclaw/package.json
+printf '%s\n' 'export const definePluginEntry = entry => entry;' > node_modules/openclaw/entry.js
+node --input-type=module <<'NODE'
+import assert from "node:assert/strict";
+import entry from "@sweetsophia/openclaw-noosphere-memory";
+
+const ref = { source: "file", provider: "fixture", id: "/apiKey" };
+function register(registrationMode, apiKey, calls) {
+  entry.register({
+    registrationMode,
+    pluginConfig: { apiKey, allowDefaultCorpusSupplement: true },
+    registerCli: () => calls.push("cli"),
+    registerTool: () => calls.push("tool"),
+    registerMemoryCorpusSupplement: () => calls.push("corpus"),
+    on: (hook) => calls.push(hook),
+  });
+}
+for (const mode of ["cli-metadata", "discovery", "tool-discovery"]) {
+  const calls = [];
+  register(mode, ref, calls);
+  assert.deepEqual(calls, ["cli"], mode);
+}
+const unresolved = [];
+assert.throws(() => register("full", ref, unresolved), /must be resolved by OpenClaw/);
+assert.ok(unresolved.every(call => call === "cli"));
+const ready = [];
+register("full", "synthetic-materialized-key", ready);
+assert.equal(ready.filter(call => call === "tool").length, 7);
+assert.ok(ready.includes("before_prompt_build") && ready.includes("corpus"));
+NODE

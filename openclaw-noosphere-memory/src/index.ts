@@ -46,13 +46,14 @@ export default definePluginEntry({
     }
     if (api.registrationMode === "cli-metadata") return;
 
-    // CLI discovery can receive the source config before the gateway resolves
-    // its SecretRefs. Keep discovery available without reading any provider.
-    const unresolved = isRecord(api.pluginConfig) && isSecretRef(api.pluginConfig.apiKey);
-    if (unresolved) resolveNoosphereEndpoint(api.pluginConfig, process.env);
-    const defaultContext = unresolved
-      ? undefined
-      : createNoosphereClientContextForAgent(api.pluginConfig, "unknown", api.config);
+    // Standalone diagnostics and inspection may receive source SecretRefs.
+    // Only the gateway can hydrate them. Never advertise unusable tools.
+    if ((api.registrationMode === "discovery" || api.registrationMode === "tool-discovery") &&
+        isRecord(api.pluginConfig) && isSecretRef(api.pluginConfig.apiKey)) {
+      resolveNoosphereEndpoint(api.pluginConfig, process.env);
+      return;
+    }
+    const defaultContext = createNoosphereClientContextForAgent(api.pluginConfig, "unknown", api.config);
 
     // Register all tools as FACTORIES so they get agentId at execution time.
     // Each time a tool is invoked, the factory is called with the current
@@ -124,7 +125,7 @@ export default definePluginEntry({
     if (
       typeof api.registerMemoryCorpusSupplement === "function" &&
       shouldRegisterDefaultCorpusSupplement(api.pluginConfig) &&
-      defaultContext?.config.apiKey
+      defaultContext.config.apiKey
     ) {
       api.registerMemoryCorpusSupplement(
         createNoosphereCorpusSupplement(defaultContext, api.logger),

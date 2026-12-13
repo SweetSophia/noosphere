@@ -15,9 +15,9 @@ import { NoosphereMemoryClient, type NoosphereStatusResponse } from "./client.js
 const PLUGIN_ID = "noosphere-memory";
 const DEFAULT_COMPOSE_FILE = "~/.noosphere/docker-compose.yml";
 const DEFAULT_LOG_TAIL = 80;
-const VERIFIED_INSTALLER_REF = "bca7ae5f04bf1acab4078da3c3c1080cf4c409cd";
-const VERIFIED_INSTALLER_SHA256 = "8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86";
-const VERIFIED_BACKEND_SHA256 = "c9173096bb49b0267615ab74786c13ae304191ca09d13c25eeac1a4046e73fb6";
+const VERIFIED_INSTALLER_REF = "30e4f61da4cf6b5660a129b03f3878fca6aa1359";
+const VERIFIED_INSTALLER_SHA256 = "2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d";
+const VERIFIED_BACKEND_SHA256 = "42c72005c513d5b8482e266a935add6baef4004fa7e7edd4308fbfd00ef4522a";
 const VERIFIED_NOOSPHERE_VERSION = "1.15.4";
 const VERIFIED_INSTALLER_URL =
   `https://raw.githubusercontent.com/SweetSophia/noosphere/${VERIFIED_INSTALLER_REF}/install.sh`;
@@ -362,6 +362,7 @@ async function checkHealthEndpoint(
   try {
     const response = await fetchImpl(`${config.baseUrl}/api/health`, {
       headers: { accept: "application/json" },
+      redirect: "error",
       signal: controller.signal,
     });
     return { ok: response.ok, status: response.status };

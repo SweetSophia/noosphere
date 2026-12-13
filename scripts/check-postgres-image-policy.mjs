@@ -15,10 +15,10 @@ const verifyReleaseArtifacts = process.argv.includes("--verify-release-assets");
 const verifyReleaseFiles = process.argv.includes("--verify-release-files");
 const releaseRoot = resolve(process.cwd());
 const immutableHelperRef = "9da4af0a7b2275aa91eecd102095e0e470bbb0e3";
-const guidedInstallerRef = "bca7ae5f04bf1acab4078da3c3c1080cf4c409cd";
-const guidedInstallerSha256 = "8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86";
-const guidedBackendRef = "bca7ae5f04bf1acab4078da3c3c1080cf4c409cd";
-const guidedBackendSha256 = "c9173096bb49b0267615ab74786c13ae304191ca09d13c25eeac1a4046e73fb6";
+const guidedInstallerRef = "30e4f61da4cf6b5660a129b03f3878fca6aa1359";
+const guidedInstallerSha256 = "2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d";
+const guidedBackendRef = "30e4f61da4cf6b5660a129b03f3878fca6aa1359";
+const guidedBackendSha256 = "42c72005c513d5b8482e266a935add6baef4004fa7e7edd4308fbfd00ef4522a";
 const publishedFallbackRef = "d0cef60aad8a0f5dea8ed4d2dc2e6f93629dab29";
 const publishedFallbackSha256 = "04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952";
 const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noosphere";
@@ -982,8 +982,8 @@ function verifiedInstallerBlocks(text, invocation) {
     if (line !== "(" || !verifiedDownloadPrelude.every((expected, index) => lines[start + index] === expected)) return false;
     const end = lines.indexOf(")", start + verifiedDownloadPrelude.length);
     const body = lines.slice(start + verifiedDownloadPrelude.length, end);
-    return end >= 0 && (invocation ? body[0] === invocation : body[0]?.includes('bash "$installer"')) &&
-      body.slice(1).every((command) => /^openclaw noosphere (doctor|status)$/.test(command));
+    return end >= 0 && body.length === 1 &&
+      (invocation ? body[0] === invocation : body[0].includes('bash "$installer"'));
   }).length;
 }
 
@@ -1008,7 +1008,7 @@ for (const relativePath of [
   );
   expect(
     !/^\s*\)\n\s*openclaw noosphere (?:doctor|status)$/m.test(text),
-    `${relativePath} must keep immediate post-install checks inside the fail-fast installer subshell`,
+    `${relativePath} must keep optional OpenClaw diagnostics separate from the installer command`,
   );
   expect(
     !text.includes("noosphere/master/install-openclaw.sh") &&

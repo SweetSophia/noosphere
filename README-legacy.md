@@ -418,12 +418,18 @@ For the full setup, operations, troubleshooting, upgrade, and uninstall guide, s
 
 On the machine running OpenClaw Gateway:
 
+Review [OpenClaw permissions](docs/OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
+before running the installer. If the host requires consent and you approve
+the selected package, add `export NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true`
+inside the subshell just before the final command. This grants consent for
+one installation. Conversation access requires a separate decision.
+
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: bca7ae5f04bf1acab4078da3c3c1080cf4c409cd
-# Expected SHA-256: 8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86
+# Installer commit: 30e4f61da4cf6b5660a129b03f3878fca6aa1359
+# Expected SHA-256: 2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -431,15 +437,17 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86' "$installer" | sha256sum -c -
-  printf '%s  %s\n' 'c9173096bb49b0267615ab74786c13ae304191ca09d13c25eeac1a4046e73fb6' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/30e4f61da4cf6b5660a129b03f3878fca6aa1359/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/30e4f61da4cf6b5660a129b03f3878fca6aa1359/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '42c72005c513d5b8482e266a935add6baef4004fa7e7edd4308fbfd00ef4522a' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
-  openclaw noosphere doctor
-  openclaw noosphere status
 )
 ```
+
+Follow the [post-install checks](docs/OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#verify-the-installation).
+Run `openclaw noosphere doctor` and `openclaw noosphere status` separately.
+Both can exit unsuccessfully with a scoped WRITE key or an unresolved SecretRef.
 
 In an interactive terminal, the installer asks which IP address Noosphere should bind to and prints the resulting URL. Choose `127.0.0.1` for a local-only install, or another network address (e.g., from Tailscale or your LAN) when OpenClaw and browsers need to reach Noosphere over that interface. For non-interactive installs, set `APP_URL` and `BIND_ADDRESS` explicitly when you need deterministic network binding.
 

@@ -33,12 +33,18 @@ or, after confirming the coordinated
 [`v1.15.4` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
 exists with all six installer assets (source merge alone does not publish them):
 
+Review [OpenClaw permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
+before running the installer. If the host requires consent and you approve
+the selected package, add `export NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true`
+inside the subshell just before the final command. This grants consent for
+one installation. Conversation access requires a separate decision.
+
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: bca7ae5f04bf1acab4078da3c3c1080cf4c409cd
-# Expected SHA-256: 8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86
+# Installer commit: 30e4f61da4cf6b5660a129b03f3878fca6aa1359
+# Expected SHA-256: 2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -46,10 +52,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/bca7ae5f04bf1acab4078da3c3c1080cf4c409cd/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '8700b632ca19c261393ea507055da09f17a78f9cd259686b6e9f003dffafca86' "$installer" | sha256sum -c -
-  printf '%s  %s\n' 'c9173096bb49b0267615ab74786c13ae304191ca09d13c25eeac1a4046e73fb6' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/30e4f61da4cf6b5660a129b03f3878fca6aa1359/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/30e4f61da4cf6b5660a129b03f3878fca6aa1359/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '42c72005c513d5b8482e266a935add6baef4004fa7e7edd4308fbfd00ef4522a' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
@@ -414,22 +420,9 @@ openclaw plugins install npm:@sweetsophia/openclaw-noosphere-memory@1.15.4
 ```
 
 8. Script patches OpenClaw config using safe config mechanisms where possible.
-9. Script enables mandatory hook setting:
-
-```json
-{
-  "plugins": {
-    "entries": {
-      "noosphere-memory": {
-        "hooks": {
-          "allowPromptInjection": true
-        }
-      }
-    }
-  }
-}
-```
-
+9. Preserve operator grants on current hosts. Enable `allowPromptInjection`
+   only when the host advertises the legacy permission alone. See
+   [conversation hook permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#conversation-hook-permissions).
 10. Script restarts Gateway.
 11. Script prints status and next commands.
 
@@ -479,7 +472,7 @@ openclaw noosphere upgrade
    - Noosphere health endpoint works
    - API key works
    - plugin config baseUrl is correct
-   - `allowPromptInjection` enabled
+   - host hook permissions when auto-recall is active
    - auto-recall enabled
    - enabledAgents includes expected agents
 4. Implement `status` and `logs` helpers.
@@ -575,7 +568,7 @@ Detailed evidence is maintained in `docs/OPENCLAW-PHASE-8-RELEASE-CHECKLIST.md`.
 | Port conflict | Default to uncommon localhost port `6578`; allow `NOOSPHERE_PORT` override. |
 | Exposing memory server publicly | Bind to `127.0.0.1` by default. Document public exposure separately. |
 | Unsafe DB migration | Use Prisma migrations for official releases; avoid destructive db push for users. |
-| Plugin installed but hook does not inject | Installer must set `hooks.allowPromptInjection: true`; doctor must check it. |
+| Plugin installed but hook does not inject | Check the host's conversation and prompt permissions before enabling automatic recall. |
 | API key leakage | Store API key in OpenClaw secrets file, not inline docs/config examples. |
 | Setup script mutates config incorrectly | Prefer OpenClaw config tooling where possible; backup config before raw edits if needed. |
 | Docker unavailable | Installer should fail early with clear instructions. |

@@ -2,6 +2,8 @@ import { errorResult, jsonResult } from "../format.js";
 import { createNoosphereClientContext, NoosphereClientContext } from "../shared-init.js";
 
 export function createNoosphereStatusTool(rawConfig: unknown, context?: NoosphereClientContext) {
+  const { config, client } = context ?? createNoosphereClientContext(rawConfig);
+
   return {
     name: "noosphere_status",
     label: "Noosphere Status",
@@ -13,10 +15,9 @@ export function createNoosphereStatusTool(rawConfig: unknown, context?: Noospher
     },
     async execute() {
       try {
-        const { client } = context ?? createNoosphereClientContext(rawConfig);
         return jsonResult(await client.status());
       } catch (error) {
-        return errorResult(error, context?.config);
+        return errorResult(error, config);
       }
     },
   };
