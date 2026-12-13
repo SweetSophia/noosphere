@@ -67,8 +67,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b
-# Expected SHA-256: 9d71673d4b1143ca1fdfc886375e1a4e497b512ae868df9bc26d2abe78edf848
+# Installer commit: 9c34b172c65e18c498daee61b79515a46615854a
+# Expected SHA-256: 24828260abee830abd83b915c67b045e6d9aa5a35f21c3aa2157585f8304a25f
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -76,10 +76,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '9d71673d4b1143ca1fdfc886375e1a4e497b512ae868df9bc26d2abe78edf848' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '2f9b4d8265e432ad9ec341fad3b7181bb7afdde4997ba5534cc5e72dc81e1e85' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9c34b172c65e18c498daee61b79515a46615854a/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9c34b172c65e18c498daee61b79515a46615854a/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '24828260abee830abd83b915c67b045e6d9aa5a35f21c3aa2157585f8304a25f' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '26d0681b72d7d264ae08c498b13c1342d72ed5cba1c24e8545c04d390f8aa428' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
@@ -143,6 +143,14 @@ If `cmp` or `git diff` fails, stop. A verified recovery intentionally leaves a s
 ## Recovery and evidence
 
 The authorization volume contains only the pinned source/candidate image digests used by the startup gates. The guard publishes both marker files as root-owned mode `0644`: they remain immutable to the non-root application while UID 1001 can read the writer marker through the read-only volume mount. A resumed legacy `recovered` journal atomically republishes its exact-source markers before restarting the writer. If that historical journal predates the authorization fingerprint field, the guard accepts only the exact run/data/image-labeled local volume with exact source marker bytes, then durably binds its current fingerprint before stopping a writer. Treat a symlink, non-regular file, any other owner or mode, an owner-writable consumer mount, mismatched ownership labels, or unexpected marker content as a failed authorization boundary.
+
+Legacy recovery uses the saved Compose file and `.env` for application
+settings. Port, bind address, and image overrides for the next upgrade do
+not apply during rollback. After verification the guard restores exact-source
+writer authorization independently of whether it starts the app. If the
+source app was intentionally stopped, start and verify it against the
+recovered source configuration before starting a new upgrade. Controller-owned
+recovery keeps its separate deferred writer policy.
 
 The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`. With no controller state, the installer asks the guard to restart and verify the source app if the journal records that it was running. If the journal records a stopped app, the installer leaves it stopped and refuses to proceed if a writer is now running. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. A retry after interruption re-verifies the exact source before finishing recovery.
 

@@ -15,10 +15,10 @@ const verifyReleaseArtifacts = process.argv.includes("--verify-release-assets");
 const verifyReleaseFiles = process.argv.includes("--verify-release-files");
 const releaseRoot = resolve(process.cwd());
 const immutableHelperRef = "9da4af0a7b2275aa91eecd102095e0e470bbb0e3";
-const guidedInstallerRef = "8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b";
-const guidedInstallerSha256 = "9d71673d4b1143ca1fdfc886375e1a4e497b512ae868df9bc26d2abe78edf848";
-const guidedBackendRef = "8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b";
-const guidedBackendSha256 = "2f9b4d8265e432ad9ec341fad3b7181bb7afdde4997ba5534cc5e72dc81e1e85";
+const guidedInstallerRef = "9c34b172c65e18c498daee61b79515a46615854a";
+const guidedInstallerSha256 = "24828260abee830abd83b915c67b045e6d9aa5a35f21c3aa2157585f8304a25f";
+const guidedBackendRef = "9c34b172c65e18c498daee61b79515a46615854a";
+const guidedBackendSha256 = "26d0681b72d7d264ae08c498b13c1342d72ed5cba1c24e8545c04d390f8aa428";
 const publishedFallbackRef = "d0cef60aad8a0f5dea8ed4d2dc2e6f93629dab29";
 const publishedFallbackSha256 = "04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952";
 const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noosphere";
@@ -844,7 +844,7 @@ expect(
     firstRuntimeSecretWrite > recoveredSwitchResume &&
     composeTemplatePublish > recoveredSwitchResume &&
     installer.includes("Finalizing the verified PostgreSQL source recovery") &&
-    installer.includes('"${recovery_args[@]}" || recovered_exit=$?'),
+    installer.includes('--backup-dir "$POSTGRES_BACKUP_DIR" || recovered_exit=$?'),
   "install-openclaw.sh must finalize durable source recovery before OpenClaw checks and configuration changes",
 );
 expect(
