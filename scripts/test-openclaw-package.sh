@@ -38,7 +38,7 @@ const ref = { source: "file", provider: "fixture", id: "/apiKey" };
 function register(registrationMode, apiKey, calls) {
   entry.register({
     registrationMode,
-    pluginConfig: { apiKey, allowDefaultCorpusSupplement: true },
+    pluginConfig: { baseUrl: "http://127.0.0.1:6578", apiKey, allowDefaultCorpusSupplement: true },
     registerCli: () => calls.push("cli"),
     registerTool: () => calls.push("tool"),
     registerMemoryCorpusSupplement: () => calls.push("corpus"),

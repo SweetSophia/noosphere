@@ -53,14 +53,17 @@ Review [OpenClaw permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-
 before running the installer. If the host requires consent and you approve
 the selected package, add `export NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true`
 inside the subshell just before the final command. This grants consent for
-one installation. Conversation access requires a separate decision.
+one installation. Current hosts leave conversation permissions unchanged.
+On hosts that expose only `allowPromptInjection`, the installer enables that
+hook and automatic recall, which can send prompts and recent turns to
+Noosphere. Use `--core-only` and configure the plugin manually to avoid this grant.
 
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 30e4f61da4cf6b5660a129b03f3878fca6aa1359
-# Expected SHA-256: 2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d
+# Installer commit: 5b8c0e2bfb6cf541e662f99baa164fc7bbdeec50
+# Expected SHA-256: 70ed582d9d29c0d72737d55f26bdc4e1b4fbcd13e2910c2bd18820b4cf98135d
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -68,10 +71,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/30e4f61da4cf6b5660a129b03f3878fca6aa1359/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/30e4f61da4cf6b5660a129b03f3878fca6aa1359/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '2101629b29fe2b682f84156ecdcc2586dda4526d2c9563645c440e2a92043a1d' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '42c72005c513d5b8482e266a935add6baef4004fa7e7edd4308fbfd00ef4522a' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5b8c0e2bfb6cf541e662f99baa164fc7bbdeec50/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5b8c0e2bfb6cf541e662f99baa164fc7bbdeec50/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '70ed582d9d29c0d72737d55f26bdc4e1b4fbcd13e2910c2bd18820b4cf98135d' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'daf42366802e836d6986c3e023a2726daec9b588b86210f872c8c6aaabe989ff' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
