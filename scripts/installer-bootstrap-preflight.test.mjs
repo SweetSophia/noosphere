@@ -54,7 +54,8 @@ function installFixture(t, options = {}) {
   if (options.recovered) {
     const pluginDir = path.join(root, ".docker", "cli-plugins");
     mkdirSync(pluginDir, { recursive: true });
-    writeFileSync(path.join(pluginDir, "docker-compose"), "#!/bin/sh\necho fixture-compose\n", { mode: 0o700 });
+    writeFileSync(path.join(pluginDir, "version.txt"), "fixture-compose\n");
+    writeFileSync(path.join(pluginDir, "docker-compose"), '#!/bin/sh\ncat "$(dirname "$0")/version.txt"\n', { mode: 0o700 });
     writeFileSync(path.join(backup, "noosphere_postgres_data.phase-a2b.json"),
       JSON.stringify({ mode: "switch", phase: "recovered", appWasRunning: options.wasRunning ?? true }), { mode: 0o600 });
     writeFileSync(path.join(bin, "guard"), `#!/bin/bash
@@ -66,7 +67,7 @@ root=$(dirname "$(dirname "$0")")
 if env | grep -Eq '^(NOOSPHERE_PORT|APP_URL|NOOSPHERE_IMAGE|COMPOSE_PROJECT_NAME|POSTGRES_PASSWORD)='; then exit 96; fi
 grep -qx 'NOOSPHERE_PORT=6578' "$root/.env"
 [[ $DOCKER_CONFIG == "$root"/.recovery-docker.* ]] || exit 97
-[[ $("$DOCKER_CONFIG/cli-plugins/docker-compose" version) == fixture-compose ]] || exit 98
+[[ $(docker compose version) == fixture-compose ]] || exit 98
 echo guard >> "$root/trace"
 exit 42
 `, { mode: 0o700 });
@@ -77,9 +78,17 @@ exit 42
   writeFileSync(path.join(bin, "docker"), `#!/bin/bash
 set -euo pipefail
 case "$*" in
-  'compose version') ;;
+  'compose version')
+    if [[ -v DOCKER_CONFIG ]]; then
+      plugin_dir=$(jq -er '.cliPluginsExtraDirs[0]' "$DOCKER_CONFIG/config.json")
+      "$plugin_dir/docker-compose" version
+    fi ;;
   'info --format {{json .ClientInfo.Plugins}}')
-    printf '[{"Name":"compose","Path":"%s/.docker/cli-plugins/docker-compose"}]\\n' "$HOME" ;;
+    plugin_dir="$HOME/.docker/cli-plugins"
+    if [[ -v DOCKER_CONFIG ]]; then
+      plugin_dir=$(jq -er '.cliPluginsExtraDirs[0]' "$DOCKER_CONFIG/config.json")
+    fi
+    printf '[{"Name":"compose","Path":"%s/docker-compose"}]\\n' "$plugin_dir" ;;
   'ps --no-trunc --filter name=^/noosphere-openclaw-db$ --format {{.ID}}')
     if grep -qx stop "$FIXTURE_TRACE" && [[ $FIXTURE_REPLACE_DB == true ]]; then
       echo ${"c".repeat(64)}

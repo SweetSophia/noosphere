@@ -514,6 +514,14 @@ authorization_volume_marker_digest() {
     'sha256sum "/authorization/$1"' -- "$marker_name" | awk '{print $1}'
 }
 
+assert_writer_marker_absent() {
+  docker run --rm --network none --platform "$PLATFORM" \
+    --mount "type=volume,source=$authorization_volume,target=/authorization,readonly" \
+    --mount type=tmpfs,destination=/var/lib/postgresql/data \
+    --entrypoint sh "$CANDIDATE_IMAGE" -ceu \
+    'path=/authorization/writer-authorized; [ ! -e "$path" ] && [ ! -L "$path" ]'
+}
+
 authorization_volume_fingerprint() {
   docker volume inspect "$authorization_volume" |
     jq -Sc '.[0] | {Name,Driver,Mountpoint,CreatedAt,Scope,Labels,Options}' |
@@ -1274,7 +1282,7 @@ exec 8>&-
 [[ ! -f "$journal" && -f "$deferred_recovered_journal" ]]
 [[ $(jq -r '.authorizationVolumeFingerprint' "$deferred_recovered_journal") == "$(authorization_volume_fingerprint)" ]]
 [[ $(docker inspect "$app_container" --format '{{.State.Running}}') == false ]]
-! authorization_volume_marker_digest writer-authorized >/dev/null 2>&1
+assert_writer_marker_absent
 [[ $(authorization_volume_marker_digest candidate-authorized) == "$source_marker_digest" ]]
 rm -f "$deferred_recovered_journal"
 # A later switch can inherit this earlier run's database-only source
@@ -1297,7 +1305,7 @@ exec 8>&-
 [[ ! -f "$journal" && -f "$prior_run_archive" ]]
 [[ $(docker inspect "$app_container" --format '{{.State.Running}}') == false ]]
 [[ $(authorization_volume_marker_digest candidate-authorized) == "$source_marker_digest" ]]
-! authorization_volume_marker_digest writer-authorized >/dev/null 2>&1
+assert_writer_marker_absent
 install -m 600 "$recovered_journal_saved" "$journal"
 docker run --rm --network none --platform "$PLATFORM" \
   --mount "type=volume,source=$authorization_volume,target=/authorization" \

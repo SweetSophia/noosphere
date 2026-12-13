@@ -1054,8 +1054,7 @@ selected_compose_plugin() {
   plugin_path=$(DOCKER_HOST="$docker_host" \
     "$docker_path" info --format '{{json .ClientInfo.Plugins}}' |
     jq -er '[.[] | select(.Name == "compose") | .Path] | if length == 1 then .[0] else error("Compose plugin identity is ambiguous") end') || return 1
-  plugin_path=$(realpath "$plugin_path") || return 1
-  [[ -f "$plugin_path" && -x "$plugin_path" && ! -L "$plugin_path" ]] || {
+  [[ "$plugin_path" == /* && -f "$plugin_path" && -x "$plugin_path" ]] || {
     echo "Docker Compose plugin is unavailable or unsafe: $plugin_path" >&2
     return 1
   }
@@ -1098,6 +1097,7 @@ write_postgres_controller_manifest() {
     *) echo "Unsupported Docker engine platform for controller execution: $platform" >&2; return 1 ;;
   esac
   plugin_path=$(selected_compose_plugin "$docker_path" "$docker_host") || return 1
+  plugin_path=$(realpath "$plugin_path") || return 1
   fixed_path='/usr/sbin:/usr/bin:/sbin:/bin'
   compose_version_sha=$(postgres_controller_compose_version_signature \
     "$docker_host" "$docker_path" "$fixed_path" "$POSTGRES_CONTROLLER_HOME")
@@ -1936,28 +1936,32 @@ if [[ -f "$postgres_evidence" ]] &&
     fi
   fi
   echo 'Finalizing the verified PostgreSQL source recovery before publishing the candidate template...'
-  # The controller's config must contain only config.json. Stage a separate
-  # private plugin for this guard, including user-installed Compose binaries.
-  local compose_plugin compose_digest
+  # Use only the selected Compose directory in a private Docker config.
+  # Copying a plugin can break wrappers that need files next to the executable.
+  local compose_plugin compose_digest recovery_plugin
+  local -a recovery_env
   compose_plugin=$(selected_compose_plugin "$(command -v docker)" "$POSTGRES_LOCK_DOCKER_HOST") || exit 1
   compose_digest=$(sha256sum "$compose_plugin" | awk '{print $1}') || exit 1
   recovery_config=$(mktemp -d "$POSTGRES_CONTROLLER_ROOT/.recovery-docker.XXXXXXXX")
   trap 'rm -rf -- "$recovery_config"' EXIT
-  mkdir -m 700 "$recovery_config/cli-plugins"
-  install -m 700 "$compose_plugin" "$recovery_config/cli-plugins/docker-compose"
-  [[ $(sha256sum "$recovery_config/cli-plugins/docker-compose" | awk '{print $1}') == "$compose_digest" ]] || {
-    echo 'Docker Compose plugin changed while staging source recovery.' >&2
+  jq -n --arg dir "$(dirname "$compose_plugin")" '{cliPluginsExtraDirs:[$dir]}' > "$recovery_config/config.json"
+  recovery_env=(env -i PATH="$PATH" HOME="$POSTGRES_CONTROLLER_HOME"
+    DOCKER_CONFIG="$recovery_config" DOCKER_HOST="$POSTGRES_LOCK_DOCKER_HOST"
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" COMPOSE_DISABLE_ENV_FILE=1)
+  recovery_plugin=$("${recovery_env[@]}" docker info --format '{{json .ClientInfo.Plugins}}' |
+    jq -er '[.[] | select(.Name == "compose") | .Path] | select(length == 1) | .[0]') || exit 1
+  [[ "$recovery_plugin" == "$compose_plugin" &&
+     $(sha256sum "$recovery_plugin" | awk '{print $1}') == "$compose_digest" ]] || {
+    echo 'Docker Compose plugin changed while preparing source recovery.' >&2
     exit 1
   }
   recovered_exit=0
   # Compose prefers process variables to --env-file. Pass only the guard's
   # tooling and lock context. The guard verifies source authorization and
   # uses appWasRunning to decide whether to restart the app.
-  env -i PATH="$PATH" HOME="$POSTGRES_CONTROLLER_HOME" \
-    DOCKER_CONFIG="$recovery_config" DOCKER_HOST="$POSTGRES_LOCK_DOCKER_HOST" \
-    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
+  "${recovery_env[@]}" \
     NOOSPHERE_A2B_LOCK_FD="$NOOSPHERE_A2B_LOCK_FD" NOOSPHERE_A2B_LOCK_PATH="$NOOSPHERE_A2B_LOCK_PATH" \
-    COMPOSE_DISABLE_ENV_FILE=1 "$POSTGRES_SWITCH_SCRIPT" \
+    "$POSTGRES_SWITCH_SCRIPT" \
     --compose-file "$NOOSPHERE_HOME/docker-compose.yml" \
     --env-file "$NOOSPHERE_HOME/.env" \
     --db-container noosphere-openclaw-db \
