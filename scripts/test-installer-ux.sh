@@ -456,7 +456,7 @@ printf 'n\ny\nn\nn\n' | env "${common_env[@]}" SHELL=/bin/bash APP_URL=http://12
   timeout 20s script -qec 'bash "$LAUNCHER"' /dev/null > "$tmp/declined.out"
 awk '
   /autoRecall.*prompts and recent turns.*Noosphere/ { warning = NR }
-  /allowPromptInjection.*--core-only/ { legacy = NR }
+  /Review the custom backend.*allowPromptInjection.*--core-only/ { legacy = NR }
   /Configure Noosphere for detected OpenClaw/ { prompt = NR }
   END { exit !(warning && legacy && prompt && warning < prompt && legacy < prompt) }
 ' "$tmp/declined.out"
@@ -471,8 +471,41 @@ awk '
   /Configure Noosphere for detected OpenClaw/ { prompt = NR }
   END { exit !(warning && prompt && warning < prompt) }
 ' "$tmp/fallback.out"
-env "${common_env[@]}" NOOSPHERE_BACKEND_PATH='' bash "$launcher" --dry-run --with openclaw > "$tmp/sibling.out"
+cp "$root/install-openclaw.sh" "$tmp/standalone/install-openclaw.sh"
+env "${common_env[@]}" NOOSPHERE_BACKEND_PATH='' bash "$tmp/standalone/install.sh" --dry-run --with openclaw > "$tmp/sibling.out"
 grep -q 'Legacy-only hosts.*allowPromptInjection.*--core-only' "$tmp/sibling.out"
+# Remove the sibling after selection, before the backend is opened.
+env "${common_env[@]}" NOOSPHERE_BACKEND_PATH='' python3 - "$tmp/standalone" <<'PY'
+import fcntl, os, pty, select, subprocess, sys, termios
+root = sys.argv[1]
+master, slave = pty.openpty()
+with subprocess.Popen(["bash", root + "/install.sh"], stdin=slave, stdout=slave, stderr=slave,
+                      start_new_session=True,
+                      preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0)) as child:
+    os.close(slave)
+    try:
+        output = b""
+        while b"Configure Noosphere for detected OpenClaw" not in output:
+            assert select.select([master], [], [], 10)[0], "no OpenClaw prompt"
+            output += os.read(master, 4096)
+        assert b"Legacy-only hosts" in output
+        os.unlink(root + "/install-openclaw.sh")
+        os.write(master, b"y\nn\nn\nn\n")
+        assert child.wait(timeout=15) == 1
+        while select.select([master], [], [], 1)[0]:
+            try:
+                data = os.read(master, 4096)
+            except OSError:
+                break
+            if not data:
+                break
+            output += data
+        assert b"Selected installer sibling is missing or unsafe" in output
+    finally:
+        if child.poll() is None:
+            child.kill()
+        os.close(master)
+PY
 rm "$tmp/fake-bin/openclaw"
 
 test "$(grep -c 'Configure Noosphere for detected Kilo Code' "$launcher")" = 1

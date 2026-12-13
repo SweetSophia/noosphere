@@ -64,11 +64,12 @@ SECRETS_FILE="${NOOSPHERE_SECRETS_FILE:-$SECRETS_DIR/noosphere-memory.json}"
 SECRET_PROVIDER_ID="${NOOSPHERE_SECRET_PROVIDER_ID:-noosphere-memory}"
 PLUGIN_ID="noosphere-memory"
 POSTGRES_CONTROLLER_SCRIPT_SHA256='996c7a96b4b3be91db3754d7fdef92a00f7943340316b124e6932abc505770aa'
-POSTGRES_CONTROLLER_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/9da4af0a7b2275aa91eecd102095e0e470bbb0e3/scripts/run-pgvector-transition-controller.sh'
-POSTGRES_SWITCH_SCRIPT_SHA256='aa364a1d3344905972d87d02c1c0b6954558b4fbd610474a02ebf730861fb479'
-POSTGRES_SWITCH_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/9da4af0a7b2275aa91eecd102095e0e470bbb0e3/scripts/switch-pgvector-compose.sh'
+POSTGRES_CONTROLLER_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/62b14120b89e11d901f164f3cf87a0e45e71326c/scripts/run-pgvector-transition-controller.sh'
+POSTGRES_SWITCH_SCRIPT_SHA256='8451847dbbd50687dbf34db207f9f62e774d5b1a5f687ae8628a4d7664ac8948'
+PREVIOUS_SWITCH_SCRIPT_SHA256='aa364a1d3344905972d87d02c1c0b6954558b4fbd610474a02ebf730861fb479'
+POSTGRES_SWITCH_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/62b14120b89e11d901f164f3cf87a0e45e71326c/scripts/switch-pgvector-compose.sh'
 POSTGRES_VERIFY_SCRIPT_SHA256='1f17bf84739a5d9d2c4c25b456d72a2e987b1a5ede3b22370e817160fb850134'
-POSTGRES_VERIFY_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/9da4af0a7b2275aa91eecd102095e0e470bbb0e3/scripts/verify-deploy.sh'
+POSTGRES_VERIFY_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/62b14120b89e11d901f164f3cf87a0e45e71326c/scripts/verify-deploy.sh'
 EXPLICIT_POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
 EXPLICIT_POSTGRES_MIGRATION_PASSWORD="${POSTGRES_MIGRATION_PASSWORD:-}"
 EXPLICIT_POSTGRES_APP_PASSWORD="${POSTGRES_APP_PASSWORD:-}"
@@ -937,9 +938,28 @@ prepare_postgres_controller_runtime() {
   prepare_guard_script scripts/run-pgvector-transition-controller.sh \
     "$POSTGRES_CONTROLLER_SCRIPT_URL" "$POSTGRES_CONTROLLER_SCRIPT_SHA256" \
     "$POSTGRES_CONTROLLER_SCRIPT"
-  prepare_guard_script scripts/switch-pgvector-compose.sh \
-    "$POSTGRES_SWITCH_SCRIPT_URL" "$POSTGRES_SWITCH_SCRIPT_SHA256" \
-    "$POSTGRES_SWITCH_SCRIPT"
+  # An interrupted controller has already bound the installed guard's
+  # digest. Do not replace it with a new release before reconciliation.
+  local guard_digest=$POSTGRES_SWITCH_SCRIPT_SHA256
+  if [[ -e "$POSTGRES_CONTROLLER_STATE" || -L "$POSTGRES_CONTROLLER_STATE" ]]; then
+    assert_installer_owned_regular_file "$POSTGRES_CONTROLLER_STATE" || return 1
+    guard_digest=$(jq -er --arg current "$POSTGRES_SWITCH_SCRIPT_SHA256" \
+      'if .phase == "complete" then $current else .guardSha256 end' "$POSTGRES_CONTROLLER_STATE") || return 1
+  fi
+  if [[ "$guard_digest" == "$PREVIOUS_SWITCH_SCRIPT_SHA256" ]]; then
+    assert_installer_owned_regular_file "$POSTGRES_SWITCH_SCRIPT" || return 1
+    [[ $(sha256sum "$POSTGRES_SWITCH_SCRIPT" | awk '{print $1}') == "$guard_digest" ]] || {
+      echo 'Interrupted controller guard differs from its recorded checksum.' >&2
+      return 1
+    }
+  elif [[ "$guard_digest" == "$POSTGRES_SWITCH_SCRIPT_SHA256" ]]; then
+    prepare_guard_script scripts/switch-pgvector-compose.sh \
+      "$POSTGRES_SWITCH_SCRIPT_URL" "$POSTGRES_SWITCH_SCRIPT_SHA256" \
+      "$POSTGRES_SWITCH_SCRIPT"
+  else
+    echo 'Unknown controller guard checksum. Resume with the original verified installer.' >&2
+    return 1
+  fi
   prepare_guard_script scripts/verify-deploy.sh \
     "$POSTGRES_VERIFY_SCRIPT_URL" "$POSTGRES_VERIFY_SCRIPT_SHA256" \
     "$POSTGRES_VERIFY_SCRIPT"
@@ -1029,6 +1049,19 @@ assert_postgres_controller_bootstrap_node() {
   PATH="$bootstrap_path" node -e 'process.exit(0)'
 }
 
+selected_compose_plugin() {
+  local docker_path=$1 docker_host=$2 plugin_path
+  plugin_path=$(DOCKER_HOST="$docker_host" \
+    "$docker_path" info --format '{{json .ClientInfo.Plugins}}' |
+    jq -er '[.[] | select(.Name == "compose") | .Path] | if length == 1 then .[0] else error("Compose plugin identity is ambiguous") end') || return 1
+  plugin_path=$(realpath "$plugin_path") || return 1
+  [[ -f "$plugin_path" && -x "$plugin_path" && ! -L "$plugin_path" ]] || {
+    echo "Docker Compose plugin is unavailable or unsafe: $plugin_path" >&2
+    return 1
+  }
+  printf '%s\n' "$plugin_path"
+}
+
 write_postgres_controller_manifest() {
   local docker_path docker_host engine_id plugin_path platform fixed_path lock_root
   local compose_version_sha effective_compose_sha manifest_temp app_url config_file
@@ -1064,14 +1097,7 @@ write_postgres_controller_manifest() {
     linux/amd64|linux/arm64) ;;
     *) echo "Unsupported Docker engine platform for controller execution: $platform" >&2; return 1 ;;
   esac
-  plugin_path=$(DOCKER_HOST="$docker_host" \
-    "$docker_path" info --format '{{json .ClientInfo.Plugins}}' |
-    jq -er '[.[] | select(.Name == "compose") | .Path] | if length == 1 then .[0] else error("Compose plugin identity is ambiguous") end')
-  plugin_path=$(realpath "$plugin_path")
-  [[ -f "$plugin_path" && -x "$plugin_path" && ! -L "$plugin_path" ]] || {
-    echo "Docker Compose plugin is unavailable or unsafe: $plugin_path" >&2
-    return 1
-  }
+  plugin_path=$(selected_compose_plugin "$docker_path" "$docker_host") || return 1
   fixed_path='/usr/sbin:/usr/bin:/sbin:/bin'
   compose_version_sha=$(postgres_controller_compose_version_signature \
     "$docker_host" "$docker_path" "$fixed_path" "$POSTGRES_CONTROLLER_HOME")
@@ -1910,12 +1936,25 @@ if [[ -f "$postgres_evidence" ]] &&
     fi
   fi
   echo 'Finalizing the verified PostgreSQL source recovery before publishing the candidate template...'
+  # The controller's config must contain only config.json. Stage a separate
+  # private plugin for this guard, including user-installed Compose binaries.
+  local compose_plugin compose_digest
+  compose_plugin=$(selected_compose_plugin "$(command -v docker)" "$POSTGRES_LOCK_DOCKER_HOST") || exit 1
+  compose_digest=$(sha256sum "$compose_plugin" | awk '{print $1}') || exit 1
+  recovery_config=$(mktemp -d "$POSTGRES_CONTROLLER_ROOT/.recovery-docker.XXXXXXXX")
+  trap 'rm -rf -- "$recovery_config"' EXIT
+  mkdir -m 700 "$recovery_config/cli-plugins"
+  install -m 700 "$compose_plugin" "$recovery_config/cli-plugins/docker-compose"
+  [[ $(sha256sum "$recovery_config/cli-plugins/docker-compose" | awk '{print $1}') == "$compose_digest" ]] || {
+    echo 'Docker Compose plugin changed while staging source recovery.' >&2
+    exit 1
+  }
   recovered_exit=0
   # Compose prefers process variables to --env-file. Pass only the guard's
   # tooling and lock context. The guard verifies source authorization and
   # uses appWasRunning to decide whether to restart the app.
   env -i PATH="$PATH" HOME="$POSTGRES_CONTROLLER_HOME" \
-    DOCKER_CONFIG="$POSTGRES_CONTROLLER_HOME/docker" DOCKER_HOST="$POSTGRES_LOCK_DOCKER_HOST" \
+    DOCKER_CONFIG="$recovery_config" DOCKER_HOST="$POSTGRES_LOCK_DOCKER_HOST" \
     XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
     NOOSPHERE_A2B_LOCK_FD="$NOOSPHERE_A2B_LOCK_FD" NOOSPHERE_A2B_LOCK_PATH="$NOOSPHERE_A2B_LOCK_PATH" \
     COMPOSE_DISABLE_ENV_FILE=1 "$POSTGRES_SWITCH_SCRIPT" \
