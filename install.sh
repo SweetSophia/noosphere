@@ -7,7 +7,7 @@ BACKEND_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/d0cef60aad8
 BACKEND_SHA256='04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952'
 # Source checkouts bind their sibling separately from the published remote pair.
 # Packaging synchronizes both pins to the coordinated release backend.
-SOURCE_BACKEND_SHA256='42c72005c513d5b8482e266a935add6baef4004fa7e7edd4308fbfd00ef4522a'
+SOURCE_BACKEND_SHA256='daf42366802e836d6986c3e023a2726daec9b588b86210f872c8c6aaabe989ff'
 HERMES_BUNDLE_URL='https://github.com/SweetSophia/noosphere/releases/download/v1.15.0/hermes-noosphere-memory-1.15.0.tar.gz'
 HERMES_BUNDLE_SHA256='3bee19d869243250eb5aec6a4b9211b1c68bd39685c87e7106546aa6b24cedd7'
 SCRIPT_PATH="${BASH_SOURCE[0]:-}"

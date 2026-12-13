@@ -12,7 +12,7 @@ const fs = require("node:fs");
 const source = fs.readFileSync(process.env.BACKEND_UNDER_TEST, "utf8");
 const required = [
   'NOOSPHERE_INSTALL_OPENCLAW="${NOOSPHERE_INSTALL_OPENCLAW:-true}"',
-  'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\nfi',
+  'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\n',
   'write_credentials_json "$NOOSPHERE_CREDENTIALS_FILE"',
   'assert_no_symlink_path_components "$target" credential',
   'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  write_credentials_json "$SECRETS_FILE" true',
@@ -604,9 +604,9 @@ SABOTAGED_BACKEND="$tmp/sabotaged.sh" node <<'NODE'
 const fs = require("node:fs");
 const path = process.env.SABOTAGED_BACKEND;
 let source = fs.readFileSync(path, "utf8");
-const guarded = 'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\nfi';
+const guarded = 'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\n';
 if (!source.includes(guarded)) throw new Error("cannot locate sabotage target");
-source = source.replace(guarded, "need openclaw");
+source = source.replace(guarded, 'need openclaw\nif [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n');
 fs.writeFileSync(path, source);
 NODE
 if INSTALLER_TEST_CONTROL_CHILD=true "$0" "$tmp/sabotaged.sh" >"$tmp/guard-control.out" 2>&1; then

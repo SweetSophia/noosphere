@@ -100,6 +100,9 @@ printf '%s\\n' "$FIXTURE_VALIDATION"
 [[ "$FIXTURE_VALIDATION" == '{"valid":true}' ]]
 `, { mode: 0o700 });
   const harness = path.join(root, "run.sh");
+  if (options.pendingController) {
+    writeFileSync(path.join(root, "controller-state.json"), '{"phase":"prepared"}', { mode: 0o600 });
+  }
   writeFileSync(harness, `source "$1"
 acquire_postgres_operation_lock() { :; }
 prepare_postgres_controller_runtime() {
@@ -108,7 +111,9 @@ prepare_postgres_controller_runtime() {
   POSTGRES_CONTROLLER_SOURCE=$NOOSPHERE_HOME/source.yml
   POSTGRES_CONTROLLER_CANDIDATE=$NOOSPHERE_HOME/candidate.yml
 }
-reconcile_postgres_controller_before_configuration() { :; }
+assert_postgres_controller_bootstrap_node() { :; }
+run_existing_postgres_controller_transition() { echo resume >> "$FIXTURE_TRACE"; }
+reacquire_postgres_operation_lock_from_manifest() { echo reacquire >> "$FIXTURE_TRACE"; }
 route_postgres_install_transition() {
   if [[ $existing_switch_required == true ]]; then
     echo controller >> "$FIXTURE_TRACE"
@@ -194,6 +199,17 @@ test("a host rejecting the previous installer hook stops before database or serv
   assert.ok(result.composeUnchanged);
 });
 
+test("pending controller recovery precedes rejection of invalid OpenClaw config", (t) => {
+  const result = installFixture(t, {
+    pendingController: true, completeEnv: true, openclaw: true,
+    validation: { valid: false, issues: [{ path: "plugins", message: "invalid" }] },
+  });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /openclaw config validate/);
+  assert.equal(result.trace, "resume\nreacquire");
+  assert.ok(result.composeUnchanged);
+});
+
 test("other validation errors stop the upgrade without logging the report", (t) => {
   const validation = { valid: false, issues: [{ path: "other", message: "private_fixture_value" }] };
   const result = installFixture(t, { openclaw: true, validation, completeEnv: true });
@@ -210,7 +226,7 @@ test("a fresh OpenClaw profile without a config file can proceed", (t) => {
   assert.equal(result.trace, "probe\npull\nprobe\nstop\nprobe");
 });
 
-test("invalid OpenClaw consent stops before any install or service change", (t) => {
+test("invalid OpenClaw consent stops before any new transition", (t) => {
   const result = installFixture(t, { openclaw: true, acceptCapabilities: "yes" });
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES/);

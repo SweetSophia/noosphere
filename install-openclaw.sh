@@ -1846,13 +1846,7 @@ verify_stopped_upgrade_pair() {
 main() {
 local app_id db_id
 case "$NOOSPHERE_INSTALL_OPENCLAW" in
-  true)
-    case "${NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES-false}" in
-      true|false) ;;
-      *) echo 'NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES must be exactly true or false.' >&2; exit 1 ;;
-    esac
-    ;;
-  false) ;;
+  true|false) ;;
   *) echo 'NOOSPHERE_INSTALL_OPENCLAW must be exactly true or false.' >&2; exit 1 ;;
 esac
 case "$NOOSPHERE_SHOW_CREDENTIALS" in
@@ -1862,18 +1856,11 @@ esac
 need docker
 need node
 need curl
-if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
-  need openclaw
-fi
 need jq
 need sha256sum
 need flock
 need realpath
 need timeout
-
-if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
-  preflight_openclaw_config || exit 1
-fi
 
 if ! docker compose version >/dev/null 2>&1; then
   echo "Docker Compose v2 is required: docker compose" >&2
@@ -1890,6 +1877,17 @@ prepare_postgres_controller_runtime
 # Resume or reconcile controller-owned state before prompts or runtime-config
 # writes can change bound inputs.
 reconcile_postgres_controller_before_configuration
+
+# Existing recovery owns the writer until it returns the operation lock.
+# Only gate new work on the optional host and its configuration.
+if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
+  need openclaw
+  case "${NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES-false}" in
+    true|false) ;;
+    *) echo 'NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES must be exactly true or false.' >&2; exit 1 ;;
+  esac
+  preflight_openclaw_config || exit 1
+fi
 
 # Detect whether prompts can be shown. In `curl | bash`, stdin is the
 # installer pipe, so use /dev/tty when a controlling terminal is available.
