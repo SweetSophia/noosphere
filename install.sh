@@ -7,7 +7,7 @@ BACKEND_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/d0cef60aad8
 BACKEND_SHA256='04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952'
 # Source checkouts bind their sibling separately from the published remote pair.
 # Packaging synchronizes both pins to the coordinated release backend.
-SOURCE_BACKEND_SHA256='2e4f6fb6acb8fefff043e7e85ce15ae584bc318abb7122948ced38eaea0d77b9'
+SOURCE_BACKEND_SHA256='2f9b4d8265e432ad9ec341fad3b7181bb7afdde4997ba5534cc5e72dc81e1e85'
 HERMES_BUNDLE_URL='https://github.com/SweetSophia/noosphere/releases/download/v1.15.0/hermes-noosphere-memory-1.15.0.tar.gz'
 HERMES_BUNDLE_SHA256='3bee19d869243250eb5aec6a4b9211b1c68bd39685c87e7106546aa6b24cedd7'
 SCRIPT_PATH="${BASH_SOURCE[0]:-}"
@@ -99,10 +99,18 @@ has_integration() {
   esac
 }
 
+describe_openclaw_recall() {
+  echo '  OpenClaw enables autoRecall even if previously disabled. With hook access, prompts and recent turns can be sent to Noosphere.'
+  echo '  Legacy-only hosts also grant allowPromptInjection. To keep OpenClaw settings, decline OpenClaw or use --core-only.'
+}
+
 prompt_detected_integrations() {
   local label command_name integration answer
   while IFS='|' read -r label command_name integration; do
     command -v "$command_name" >/dev/null 2>&1 || continue
+    if [[ "$integration" == openclaw ]]; then
+      describe_openclaw_recall >&2
+    fi
     answer=''
     read_prompt "Configure Noosphere for detected ${label}? [Y/n]: " answer || answer='n'
     case "${answer:-Y}" in
@@ -287,8 +295,7 @@ printf '  Image:     %s\n' "$effective_image"
 printf '  Mode:      %s\n' "$lifecycle_mode"
 printf '  Agents:    %s\n' "${INTEGRATIONS:-none}"
 if has_integration openclaw; then
-  echo '  OpenClaw enables autoRecall even if previously disabled. With hook access, prompts and recent turns can be sent to Noosphere.'
-  echo '  Legacy-only hosts also grant allowPromptInjection. To keep OpenClaw settings, omit openclaw or use --core-only.'
+  describe_openclaw_recall
 fi
 printf '  Secrets:   %s\n' "$NOOSPHERE_CREDENTIALS_FILE"
 

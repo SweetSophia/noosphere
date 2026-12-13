@@ -1890,6 +1890,26 @@ if [[ -f "$postgres_evidence" ]] &&
   assert_installer_owned_regular_file "$postgres_evidence" || exit 1
   assert_installer_owned_regular_file "$NOOSPHERE_HOME/.env" || exit 1
   assert_installer_owned_regular_file "$NOOSPHERE_HOME/docker-compose.yml" || exit 1
+  # A legacy guard may have restarted the source app just before interruption.
+  # Let that guard verify and restore its original writer policy. Controller
+  # state owns its own recovery and must never enter this path.
+  if [[ -e "$POSTGRES_CONTROLLER_STATE" || -L "$POSTGRES_CONTROLLER_STATE" ]]; then
+    echo 'Recovered journal conflicts with PostgreSQL controller state. Refusing legacy recovery.' >&2
+    exit 1
+  fi
+  local -a recovery_args=()
+  jq -e '.appWasRunning | type == "boolean"' "$postgres_evidence" >/dev/null || {
+    echo 'Missing or invalid app state in the recovery journal.' >&2
+    exit 1
+  }
+  if jq -e '.appWasRunning == false' "$postgres_evidence" >/dev/null; then
+    app_id=$(running_installer_container app) || exit 1
+    if [[ -n "$app_id" ]]; then
+      echo 'The running app conflicts with the recovery journal. Verify the source writer before retrying.' >&2
+      exit 1
+    fi
+    recovery_args+=(--defer-app-restart)
+  fi
   echo 'Finalizing the verified PostgreSQL source recovery before publishing the candidate template...'
   recovered_exit=0
   "$POSTGRES_SWITCH_SCRIPT" \
@@ -1898,7 +1918,7 @@ if [[ -f "$postgres_evidence" ]] &&
     --db-container noosphere-openclaw-db \
     --app-container noosphere-openclaw-app \
     --backup-dir "$POSTGRES_BACKUP_DIR" \
-    --defer-app-restart || recovered_exit=$?
+    "${recovery_args[@]}" || recovered_exit=$?
   if (( recovered_exit == 0 )); then
     echo 'Recovered PostgreSQL evidence unexpectedly returned success; refusing to continue in the same installer run.' >&2
     exit 1

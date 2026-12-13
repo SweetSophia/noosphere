@@ -52,10 +52,14 @@ function installFixture(t, options = {}) {
   }), { mode: 0o600 });
   if (options.recovered) {
     writeFileSync(path.join(backup, "noosphere_postgres_data.phase-a2b.json"),
-      '{"mode":"switch","phase":"recovered"}', { mode: 0o600 });
+      JSON.stringify({ mode: "switch", phase: "recovered", appWasRunning: options.wasRunning ?? true }), { mode: 0o600 });
     writeFileSync(path.join(bin, "guard"), `#!/bin/bash
-[[ $FIXTURE_LOCK == held && $* == *"--backup-dir $NOOSPHERE_HOME/backups/postgres-pgvector --defer-app-restart" ]] || exit 95
-echo guard >> "$FIXTURE_TRACE"
+[[ $FIXTURE_LOCK == held && $* == *"--backup-dir $NOOSPHERE_HOME/backups/postgres-pgvector"* ]] || exit 95
+if [[ $* == *"--defer-app-restart"* ]]; then
+  echo defer >> "$FIXTURE_TRACE"
+else
+  echo restore >> "$FIXTURE_TRACE"
+fi
 exit 42
 `, { mode: 0o700 });
   } else if (!options.switchRequired) {
@@ -213,13 +217,29 @@ test("a host rejecting the previous installer hook stops before database or serv
   assert.ok(result.composeUnchanged);
 });
 
-test("legacy recovered switch is finalized under lock before optional host checks", (t) => {
-  const result = installFixture(t, {
-    recovered: true, completeEnv: true, openclaw: true,
-    validation: { valid: false, issues: [{ path: "plugins", message: "invalid" }] },
+for (const [app, wasRunning, action] of [
+  ["running", true, "restore"],
+  ["stopped", true, "restore"],
+  ["stopped", false, "defer"],
+]) {
+  test(`legacy recovered switch before OpenClaw rejection (${app}, ${action})`, (t) => {
+    const result = installFixture(t, {
+      recovered: true, app, wasRunning, completeEnv: true, openclaw: true,
+      validation: { valid: false, issues: [{ path: "plugins", message: "invalid" }] },
+    });
+    assert.equal(result.status, 42, result.output);
+    assert.equal(result.trace, action);
+    assert.ok(result.composeUnchanged);
   });
-  assert.equal(result.status, 42, result.output);
-  assert.equal(result.trace, "guard");
+}
+
+test("legacy rollback never stops a serving writer that contradicts the journal", (t) => {
+  const result = installFixture(t, {
+    recovered: true, app: "running", wasRunning: false, completeEnv: true, openclaw: true,
+  });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /running app conflicts with the recovery journal/);
+  assert.equal(result.trace, "");
   assert.ok(result.composeUnchanged);
 });
 

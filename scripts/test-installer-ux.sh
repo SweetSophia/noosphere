@@ -448,6 +448,20 @@ test "$(<"$tmp/backend-mode.txt")" = true
 grep -q 'enables autoRecall even if previously disabled' "$tmp/openclaw.out"
 grep -q 'allowPromptInjection.*--core-only' "$tmp/openclaw.out"
 
+# Give read -p a real terminal and decline every detected integration.
+printf '#!/bin/sh\nexit 97\n' > "$tmp/fake-bin/openclaw"
+chmod 700 "$tmp/fake-bin/openclaw"
+printf 'n\nn\nn\nn\n' | env "${common_env[@]}" LAUNCHER="$launcher" \
+  timeout 20s script -qec 'bash "$LAUNCHER"' /dev/null > "$tmp/declined.out"
+awk '
+  /autoRecall.*prompts and recent turns.*Noosphere/ { warning = NR }
+  /Configure Noosphere for detected OpenClaw/ { prompt = NR }
+  END { exit !(warning && prompt && warning < prompt) }
+' "$tmp/declined.out"
+test "$(<"$tmp/backend-mode.txt")" = false
+test -z "$(<"$tmp/backend-mode.txt.integrations")"
+rm "$tmp/fake-bin/openclaw"
+
 test "$(grep -c 'Configure Noosphere for detected Kilo Code' "$launcher")" = 1
 if bash "$launcher" --dry-run >/dev/null 2>&1; then
   echo 'no-tty implicit selection unexpectedly passed' >&2
