@@ -67,8 +67,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 9c34b172c65e18c498daee61b79515a46615854a
-# Expected SHA-256: 24828260abee830abd83b915c67b045e6d9aa5a35f21c3aa2157585f8304a25f
+# Installer commit: acd8dfde554dc17aaab0b44637fb2a2c743e4e35
+# Expected SHA-256: d920a04ae4ec02e20bf43cede93495423e21c4c99b286017518471c1ae6d7240
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -76,10 +76,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9c34b172c65e18c498daee61b79515a46615854a/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9c34b172c65e18c498daee61b79515a46615854a/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '24828260abee830abd83b915c67b045e6d9aa5a35f21c3aa2157585f8304a25f' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '26d0681b72d7d264ae08c498b13c1342d72ed5cba1c24e8545c04d390f8aa428' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/acd8dfde554dc17aaab0b44637fb2a2c743e4e35/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/acd8dfde554dc17aaab0b44637fb2a2c743e4e35/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'd920a04ae4ec02e20bf43cede93495423e21c4c99b286017518471c1ae6d7240' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '7d97b01890bb2bcb8eb44c467ea9e27898a7b170d8390b5037fd3b60f8b817a1' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
@@ -146,11 +146,31 @@ The authorization volume contains only the pinned source/candidate image digests
 
 Legacy recovery uses the saved Compose file and `.env` for application
 settings. Port, bind address, and image overrides for the next upgrade do
-not apply during rollback. After verification the guard restores exact-source
-writer authorization independently of whether it starts the app. If the
-source app was intentionally stopped, start and verify it against the
-recovered source configuration before starting a new upgrade. Controller-owned
-recovery keeps its separate deferred writer policy.
+not apply during rollback. For an originally stopped app the guard preserves
+the verified source writer marker if present and leaves it absent otherwise.
+Controller-owned recovery keeps its separate deferred writer policy.
+
+For a **legacy recovery with no controller state**, wait for the guard to
+report a verified rollback and archive the journal. If the source app was
+intentionally stopped, confirm the verified source writer authorization
+before resuming it. If authorization is absent, leave it stopped and rerun
+the guarded installer for the next transition. Never create a marker by hand.
+
+To resume an authorized app, use the saved source Compose file and `.env`
+on the same Docker engine, from a shell without upgrade overrides. Skip
+dependencies so Compose cannot run `init` and apply migrations during recovery.
+
+```bash
+(
+  set -e
+  cd "${NOOSPHERE_HOME:-$HOME/.noosphere}"
+  docker compose --env-file .env -f docker-compose.yml up -d --no-deps app
+  docker compose --env-file .env -f docker-compose.yml ps app
+)
+```
+
+Verify the app is healthy and its saved URL responds at `/api/health`
+before starting a new upgrade.
 
 The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`. With no controller state, the installer asks the guard to restart and verify the source app if the journal records that it was running. If the journal records a stopped app, the installer leaves it stopped and refuses to proceed if a writer is now running. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. A retry after interruption re-verifies the exact source before finishing recovery.
 
