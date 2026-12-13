@@ -7,7 +7,7 @@ BACKEND_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/d0cef60aad8
 BACKEND_SHA256='04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952'
 # Source checkouts bind their sibling separately from the published remote pair.
 # Packaging synchronizes both pins to the coordinated release backend.
-SOURCE_BACKEND_SHA256='daf42366802e836d6986c3e023a2726daec9b588b86210f872c8c6aaabe989ff'
+SOURCE_BACKEND_SHA256='2e4f6fb6acb8fefff043e7e85ce15ae584bc318abb7122948ced38eaea0d77b9'
 HERMES_BUNDLE_URL='https://github.com/SweetSophia/noosphere/releases/download/v1.15.0/hermes-noosphere-memory-1.15.0.tar.gz'
 HERMES_BUNDLE_SHA256='3bee19d869243250eb5aec6a4b9211b1c68bd39685c87e7106546aa6b24cedd7'
 SCRIPT_PATH="${BASH_SOURCE[0]:-}"
@@ -286,6 +286,10 @@ printf '  Runtime:   %s\n' "$NOOSPHERE_HOME"
 printf '  Image:     %s\n' "$effective_image"
 printf '  Mode:      %s\n' "$lifecycle_mode"
 printf '  Agents:    %s\n' "${INTEGRATIONS:-none}"
+if has_integration openclaw; then
+  echo '  OpenClaw enables autoRecall even if previously disabled. With hook access, prompts and recent turns can be sent to Noosphere.'
+  echo '  Legacy-only hosts also grant allowPromptInjection. To keep OpenClaw settings, omit openclaw or use --core-only.'
+fi
 printf '  Secrets:   %s\n' "$NOOSPHERE_CREDENTIALS_FILE"
 
 if [[ "$DRY_RUN" == true ]]; then

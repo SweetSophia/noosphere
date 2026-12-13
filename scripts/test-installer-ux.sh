@@ -445,6 +445,8 @@ fi
 env "${common_env[@]}" bash "$launcher" \
   --non-interactive --with openclaw > "$tmp/openclaw.out"
 test "$(<"$tmp/backend-mode.txt")" = true
+grep -q 'enables autoRecall even if previously disabled' "$tmp/openclaw.out"
+grep -q 'allowPromptInjection.*--core-only' "$tmp/openclaw.out"
 
 test "$(grep -c 'Configure Noosphere for detected Kilo Code' "$launcher")" = 1
 if bash "$launcher" --dry-run >/dev/null 2>&1; then

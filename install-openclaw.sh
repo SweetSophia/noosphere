@@ -1878,6 +1878,34 @@ prepare_postgres_controller_runtime
 # writes can change bound inputs.
 reconcile_postgres_controller_before_configuration
 
+postgres_evidence="$POSTGRES_BACKUP_DIR/noosphere_postgres_data.phase-a2b.json"
+# A durable recovered journal means the exact-source database, authorization
+# marker, and source-gated Compose file have already crossed the rollback
+# commit boundary. Let the guard verify and archive that state before this
+# installer publishes any candidate desired state. The guard deliberately
+# returns non-zero after recovery, so the operator must rerun from a fresh
+# transaction rather than continuing in the same invocation.
+if [[ -f "$postgres_evidence" ]] &&
+   jq -e '.mode == "switch" and .phase == "recovered"' "$postgres_evidence" >/dev/null 2>&1; then
+  assert_installer_owned_regular_file "$postgres_evidence" || exit 1
+  assert_installer_owned_regular_file "$NOOSPHERE_HOME/.env" || exit 1
+  assert_installer_owned_regular_file "$NOOSPHERE_HOME/docker-compose.yml" || exit 1
+  echo 'Finalizing the verified PostgreSQL source recovery before publishing the candidate template...'
+  recovered_exit=0
+  "$POSTGRES_SWITCH_SCRIPT" \
+    --compose-file "$NOOSPHERE_HOME/docker-compose.yml" \
+    --env-file "$NOOSPHERE_HOME/.env" \
+    --db-container noosphere-openclaw-db \
+    --app-container noosphere-openclaw-app \
+    --backup-dir "$POSTGRES_BACKUP_DIR" \
+    --defer-app-restart || recovered_exit=$?
+  if (( recovered_exit == 0 )); then
+    echo 'Recovered PostgreSQL evidence unexpectedly returned success; refusing to continue in the same installer run.' >&2
+    exit 1
+  fi
+  exit "$recovered_exit"
+fi
+
 # Existing recovery owns the writer until it returns the operation lock.
 # Only gate new work on the optional host and its configuration.
 if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
@@ -1913,7 +1941,7 @@ auto_detect_ip() {
   fi
 }
 
-# IP selection happens BEFORE any container operations
+# Choose the IP for the new installation or upgrade.
 if [ -z "${APP_URL:-}" ]; then
   if [ "$IS_INTERACTIVE" = true ]; then
     prompt_ip_selection
@@ -2101,10 +2129,8 @@ persist_runtime_env || exit 1
 
 new_install_required=false
 existing_switch_required=false
-postgres_evidence="$POSTGRES_BACKUP_DIR/noosphere_postgres_data.phase-a2b.json"
 incomplete_new_install=false
 incomplete_switch=false
-resume_recovered_switch=false
 postgres_transition_complete=false
 if [[ -f "$postgres_evidence" ]] &&
    jq -e '.mode == "new-install" and (.phase == "claim-created" or .phase == "provisioning")' \
@@ -2114,10 +2140,6 @@ fi
 if [[ -f "$postgres_evidence" ]] &&
    jq -e '.mode == "switch" and .phase != "complete"' "$postgres_evidence" >/dev/null 2>&1; then
   incomplete_switch=true
-fi
-if [[ -f "$postgres_evidence" ]] &&
-   jq -e '.mode == "switch" and .phase == "recovered"' "$postgres_evidence" >/dev/null 2>&1; then
-  resume_recovered_switch=true
 fi
 if [[ -f "$postgres_evidence" ]] &&
    jq -e '(.mode == "switch" or .mode == "new-install") and .phase == "complete"' \
@@ -2161,29 +2183,6 @@ else
     exit 1
   fi
   new_install_required=true
-fi
-
-# A durable recovered journal means the exact-source database, authorization
-# marker, and source-gated Compose file have already crossed the rollback
-# commit boundary. Let the guard verify and archive that state before this
-# installer publishes any candidate desired state. The guard deliberately
-# returns non-zero after recovery, so the operator must rerun from a fresh
-# transaction rather than continuing in the same invocation.
-if [[ "$resume_recovered_switch" == true ]]; then
-  echo 'Finalizing the verified PostgreSQL source recovery before publishing the candidate template...'
-  recovered_exit=0
-  "$POSTGRES_SWITCH_SCRIPT" \
-    --compose-file "$NOOSPHERE_HOME/docker-compose.yml" \
-    --env-file "$NOOSPHERE_HOME/.env" \
-    --db-container noosphere-openclaw-db \
-    --app-container noosphere-openclaw-app \
-    --backup-dir "$POSTGRES_BACKUP_DIR" \
-    --defer-app-restart || recovered_exit=$?
-  if (( recovered_exit == 0 )); then
-    echo 'Recovered PostgreSQL evidence unexpectedly returned success; refusing to continue in the same installer run.' >&2
-    exit 1
-  fi
-  exit "$recovered_exit"
 fi
 
 compose_target="$NOOSPHERE_HOME/docker-compose.yml"
