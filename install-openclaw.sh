@@ -1417,6 +1417,7 @@ acquire_postgres_operation_lock() {
   }
   export NOOSPHERE_A2B_LOCK_FD=8
   export NOOSPHERE_A2B_LOCK_PATH="$lock_path"
+  POSTGRES_LOCK_DOCKER_HOST=$docker_host
 }
 
 reacquire_postgres_operation_lock_from_manifest() {
@@ -1897,7 +1898,6 @@ if [[ -f "$postgres_evidence" ]] &&
     echo 'Recovered journal conflicts with PostgreSQL controller state. Refusing legacy recovery.' >&2
     exit 1
   fi
-  local -a recovery_args=()
   jq -e '.appWasRunning | type == "boolean"' "$postgres_evidence" >/dev/null || {
     echo 'Missing or invalid app state in the recovery journal.' >&2
     exit 1
@@ -1908,17 +1908,22 @@ if [[ -f "$postgres_evidence" ]] &&
       echo 'The running app conflicts with the recovery journal. Verify the source writer before retrying.' >&2
       exit 1
     fi
-    recovery_args+=(--defer-app-restart)
   fi
   echo 'Finalizing the verified PostgreSQL source recovery before publishing the candidate template...'
   recovered_exit=0
-  "$POSTGRES_SWITCH_SCRIPT" \
+  # Compose prefers process variables to --env-file. Pass only the guard's
+  # tooling and lock context. The guard verifies source authorization and
+  # uses appWasRunning to decide whether to restart the app.
+  env -i PATH="$PATH" HOME="$POSTGRES_CONTROLLER_HOME" \
+    DOCKER_CONFIG="$POSTGRES_CONTROLLER_HOME/docker" DOCKER_HOST="$POSTGRES_LOCK_DOCKER_HOST" \
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
+    NOOSPHERE_A2B_LOCK_FD="$NOOSPHERE_A2B_LOCK_FD" NOOSPHERE_A2B_LOCK_PATH="$NOOSPHERE_A2B_LOCK_PATH" \
+    COMPOSE_DISABLE_ENV_FILE=1 "$POSTGRES_SWITCH_SCRIPT" \
     --compose-file "$NOOSPHERE_HOME/docker-compose.yml" \
     --env-file "$NOOSPHERE_HOME/.env" \
     --db-container noosphere-openclaw-db \
     --app-container noosphere-openclaw-app \
-    --backup-dir "$POSTGRES_BACKUP_DIR" \
-    "${recovery_args[@]}" || recovered_exit=$?
+    --backup-dir "$POSTGRES_BACKUP_DIR" || recovered_exit=$?
   if (( recovered_exit == 0 )); then
     echo 'Recovered PostgreSQL evidence unexpectedly returned success; refusing to continue in the same installer run.' >&2
     exit 1

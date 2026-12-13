@@ -448,18 +448,31 @@ test "$(<"$tmp/backend-mode.txt")" = true
 grep -q 'enables autoRecall even if previously disabled' "$tmp/openclaw.out"
 grep -q 'allowPromptInjection.*--core-only' "$tmp/openclaw.out"
 
-# Give read -p a real terminal and decline every detected integration.
+# Decline OpenClaw, then accept the stubbed Hermes integration. A broken
+# terminal read would default to declining both and fail the selection check.
 printf '#!/bin/sh\nexit 97\n' > "$tmp/fake-bin/openclaw"
 chmod 700 "$tmp/fake-bin/openclaw"
-printf 'n\nn\nn\nn\n' | env "${common_env[@]}" SHELL=/bin/bash APP_URL=http://127.0.0.1:6578 LAUNCHER="$launcher" \
+printf 'n\ny\nn\nn\n' | env "${common_env[@]}" SHELL=/bin/bash APP_URL=http://127.0.0.1:6578 LAUNCHER="$launcher" \
   timeout 20s script -qec 'bash "$LAUNCHER"' /dev/null > "$tmp/declined.out"
 awk '
   /autoRecall.*prompts and recent turns.*Noosphere/ { warning = NR }
+  /allowPromptInjection.*--core-only/ { legacy = NR }
   /Configure Noosphere for detected OpenClaw/ { prompt = NR }
-  END { exit !(warning && prompt && warning < prompt) }
+  END { exit !(warning && legacy && prompt && warning < prompt && legacy < prompt) }
 ' "$tmp/declined.out"
 test "$(<"$tmp/backend-mode.txt")" = false
-test -z "$(<"$tmp/backend-mode.txt.integrations")"
+test "$(<"$tmp/backend-mode.txt.integrations")" = hermes
+mkdir "$tmp/standalone"
+cp "$root/install.sh" "$tmp/standalone/install.sh"
+printf 'n\nn\nn\nn\n' | env "${common_env[@]}" SHELL=/bin/bash NOOSPHERE_BACKEND_PATH='' LAUNCHER="$tmp/standalone/install.sh" \
+  timeout 20s script -qec 'bash "$LAUNCHER" --dry-run' /dev/null > "$tmp/fallback.out"
+awk '
+  /fallback sets allowPromptInjection on every host.*reject.*--core-only/ { warning = NR }
+  /Configure Noosphere for detected OpenClaw/ { prompt = NR }
+  END { exit !(warning && prompt && warning < prompt) }
+' "$tmp/fallback.out"
+env "${common_env[@]}" NOOSPHERE_BACKEND_PATH='' bash "$launcher" --dry-run --with openclaw > "$tmp/sibling.out"
+grep -q 'Legacy-only hosts.*allowPromptInjection.*--core-only' "$tmp/sibling.out"
 rm "$tmp/fake-bin/openclaw"
 
 test "$(grep -c 'Configure Noosphere for detected Kilo Code' "$launcher")" = 1

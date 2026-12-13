@@ -1200,10 +1200,16 @@ jq --arg legacy_data "$legacy_recovered_data" \
 chmod 0600 "$journal"
 direct_recovered_journal="$journal.recovered-$(jq -r '.runId' "$journal")"
 : > "$recovered_failure_log"
-if "$ROOT_DIR/scripts/switch-pgvector-compose.sh" "${switch_args[@]}" > "$recovered_failure_log" 2>&1; then
-  echo 'Direct legacy recovered evidence unexpectedly reported switch success' >&2
+# Legacy installer recovery inherits the operation lock but leaves the
+# restart decision to the guard. A stopped app keeps source authorization.
+exec 8>"$installer_lock_path"
+flock -w 5 8
+if NOOSPHERE_A2B_LOCK_FD=8 NOOSPHERE_A2B_LOCK_PATH="$installer_lock_path" \
+  "$ROOT_DIR/scripts/switch-pgvector-compose.sh" "${switch_args[@]}" > "$recovered_failure_log" 2>&1; then
+  echo 'Legacy recovered evidence unexpectedly reported switch success' >&2
   exit 1
 fi
+exec 8>&-
 [[ ! -f "$journal" && -f "$direct_recovered_journal" ]] || {
   echo 'Historical recovered evidence with appWasRunning=false and writer authorization was not archived' >&2
   exit 1

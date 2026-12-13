@@ -25,6 +25,7 @@ function installFixture(t, options = {}) {
   mkdirSync(backup, { recursive: true });
   if (options.persisted !== false) {
     const settings = [`NOOSPHERE_BOOTSTRAP_API_KEY=${bootstrapKey}`];
+    if (options.recovered) settings.push("NOOSPHERE_PORT=6578");
     if (options.completeEnv) {
       for (const key of ["POSTGRES_PASSWORD", "POSTGRES_MIGRATION_PASSWORD", "POSTGRES_APP_PASSWORD",
         "POSTGRES_HYBRID_ADMIN_PASSWORD", "POSTGRES_HYBRID_WORKER_PASSWORD", "NEXTAUTH_SECRET", "NOOSPHERE_ADMIN_PASSWORD"]) {
@@ -54,12 +55,14 @@ function installFixture(t, options = {}) {
     writeFileSync(path.join(backup, "noosphere_postgres_data.phase-a2b.json"),
       JSON.stringify({ mode: "switch", phase: "recovered", appWasRunning: options.wasRunning ?? true }), { mode: 0o600 });
     writeFileSync(path.join(bin, "guard"), `#!/bin/bash
-[[ $FIXTURE_LOCK == held && $* == *"--backup-dir $NOOSPHERE_HOME/backups/postgres-pgvector"* ]] || exit 95
-if [[ $* == *"--defer-app-restart"* ]]; then
-  echo defer >> "$FIXTURE_TRACE"
-else
-  echo restore >> "$FIXTURE_TRACE"
-fi
+set -eu
+root=$(dirname "$(dirname "$0")")
+[[ $DOCKER_HOST == unix:///fixture/docker.sock && $XDG_RUNTIME_DIR == "$root" ]] || exit 95
+[[ $NOOSPHERE_A2B_LOCK_FD == 8 && $(readlink /proc/$$/fd/8) == "$NOOSPHERE_A2B_LOCK_PATH" ]] || exit 95
+[[ $* == "--compose-file $root/docker-compose.yml --env-file $root/.env --db-container noosphere-openclaw-db --app-container noosphere-openclaw-app --backup-dir $root/backups/postgres-pgvector" ]] || exit 95
+if env | grep -Eq '^(NOOSPHERE_PORT|APP_URL|NOOSPHERE_IMAGE|COMPOSE_PROJECT_NAME|POSTGRES_PASSWORD)='; then exit 96; fi
+grep -qx 'NOOSPHERE_PORT=6578' "$root/.env"
+echo guard >> "$root/trace"
 exit 42
 `, { mode: 0o700 });
   } else if (!options.switchRequired) {
@@ -120,8 +123,14 @@ command() {
   if [[ $FIXTURE_MISSING_CLI == true && $* == "-v openclaw" ]]; then return 1; fi
   builtin command "$@"
 }
-acquire_postgres_operation_lock() { export FIXTURE_LOCK=held; }
+acquire_postgres_operation_lock() {
+  POSTGRES_LOCK_DOCKER_HOST=unix:///fixture/docker.sock
+  export NOOSPHERE_A2B_LOCK_FD=8 NOOSPHERE_A2B_LOCK_PATH=$NOOSPHERE_HOME/op.lock
+  exec 8>"$NOOSPHERE_A2B_LOCK_PATH"
+  flock -n 8
+}
 prepare_postgres_controller_runtime() {
+  POSTGRES_CONTROLLER_HOME=$NOOSPHERE_HOME/controller-home
   POSTGRES_SWITCH_SCRIPT=$NOOSPHERE_HOME/bin/guard
   POSTGRES_CONTROLLER_ROOT=$NOOSPHERE_HOME
   POSTGRES_CONTROLLER_STATE=$NOOSPHERE_HOME/controller-state.json
@@ -151,6 +160,8 @@ main
       PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
       HOME: root,
       TMPDIR: root,
+      XDG_RUNTIME_DIR: root,
+      ...(options.recovered ? { NOOSPHERE_PORT: "6678", COMPOSE_PROJECT_NAME: "unrelated", NOOSPHERE_IMAGE: "upgrade:only" } : {}),
       APP_URL: "http://127.0.0.1:6578",
       NOOSPHERE_HOME: root,
       NOOSPHERE_INSTALL_OPENCLAW: String(options.openclaw ?? false),
@@ -217,18 +228,18 @@ test("a host rejecting the previous installer hook stops before database or serv
   assert.ok(result.composeUnchanged);
 });
 
-for (const [app, wasRunning, action] of [
-  ["running", true, "restore"],
-  ["stopped", true, "restore"],
-  ["stopped", false, "defer"],
+for (const [app, wasRunning] of [
+  ["running", true],
+  ["stopped", true],
+  ["stopped", false],
 ]) {
-  test(`legacy recovered switch before OpenClaw rejection (${app}, ${action})`, (t) => {
+  test(`legacy recovered switch uses saved settings before OpenClaw rejection (${app}, wasRunning=${wasRunning})`, (t) => {
     const result = installFixture(t, {
       recovered: true, app, wasRunning, completeEnv: true, openclaw: true,
       validation: { valid: false, issues: [{ path: "plugins", message: "invalid" }] },
     });
     assert.equal(result.status, 42, result.output);
-    assert.equal(result.trace, action);
+    assert.equal(result.trace, "guard");
     assert.ok(result.composeUnchanged);
   });
 }
