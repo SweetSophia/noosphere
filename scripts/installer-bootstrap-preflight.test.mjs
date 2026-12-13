@@ -89,7 +89,8 @@ ${options.dockerChangesDirectory ? 'cd "$(dirname "$(dirname "$0")")"' : ""}
 case "$*" in
   'compose --env-file /dev/null -p noosphere-discovery -f - config --no-interpolate --format json')
     jq -e '.services.probe.volumes == ["./:/probe"]' >/dev/null
-    jq -n --arg cwd "$PWD" '{services:{probe:{volumes:[{source:$cwd}]}}}' ;;
+    jq -n --arg cwd "$PWD" '{services:{probe:{volumes:[{source:$cwd}]}}}'
+    exit ${options.failedProbe ? 1 : 0} ;;
   'compose version')
     if [[ -v DOCKER_CONFIG ]]; then
       plugin_dir=$(jq -er '.cliPluginsExtraDirs[0]' "$DOCKER_CONFIG/config.json")
@@ -273,16 +274,21 @@ for (const [app, wasRunning, relativePlugin = false] of [
   });
 }
 
-test("legacy recovery rejects an ambiguous relative plugin when the Docker launcher changes directory", (t) => {
-  const result = installFixture(t, {
-    recovered: true, app: "running", wasRunning: true, completeEnv: true,
-    relativePlugin: true, dockerChangesDirectory: true,
+for (const [reason, options] of [
+  ["the Docker launcher changes directory", { dockerChangesDirectory: true }],
+  ["Compose returns a plausible path but exits unsuccessfully", { failedProbe: true }],
+]) {
+  test(`legacy recovery rejects an ambiguous relative plugin when ${reason}`, (t) => {
+    const result = installFixture(t, {
+      recovered: true, app: "running", wasRunning: true, completeEnv: true,
+      relativePlugin: true, ...options,
+    });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /absolute.*cliPluginsExtraDirs/);
+    assert.equal(result.trace, "");
+    assert.ok(result.composeUnchanged);
   });
-  assert.equal(result.status, 1, result.output);
-  assert.match(result.output, /absolute.*cliPluginsExtraDirs/);
-  assert.equal(result.trace, "");
-  assert.ok(result.composeUnchanged);
-});
+}
 
 test("legacy rollback never stops a serving writer that contradicts the journal", (t) => {
   const result = installFixture(t, {
