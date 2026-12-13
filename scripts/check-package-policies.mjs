@@ -960,7 +960,9 @@ expect(
 );
 expect(
   installerBackend.includes('NOOSPHERE_INSTALL_OPENCLAW="${NOOSPHERE_INSTALL_OPENCLAW:-true}"') &&
-    installerBackend.includes('if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\nfi') &&
+    installerBackend.includes('if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\n') &&
+    installerBackend.includes('  preflight_openclaw_config || exit 1\nfi') &&
+    installerBackend.match(/^ *need openclaw$/gm)?.length === 1 &&
     installerBackend.includes('write_credentials_json "$NOOSPHERE_CREDENTIALS_FILE"') &&
     installerBackend.includes('assert_no_symlink_path_components "$target" credential') &&
     installerBackend.includes('Credentials were not printed. Read the mode-0600 file above when needed.') &&

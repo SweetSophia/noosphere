@@ -1,17 +1,19 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { isRecord, readBoolean, readStringArray, redactSecret, resolveNoosphereMemoryConfig, } from "./config.js";
+import { isRecord, isSecretRef, readBoolean, readStringArray, redactSecret, resolveNoosphereEndpoint, resolveNoosphereMemoryConfig, } from "./config.js";
 import { NoosphereMemoryClient } from "./client.js";
 const PLUGIN_ID = "noosphere-memory";
 const DEFAULT_COMPOSE_FILE = "~/.noosphere/docker-compose.yml";
 const DEFAULT_LOG_TAIL = 80;
-const VERIFIED_INSTALLER_REF = "cb067672a875ec168878cce689b3e64d06a724b5";
-const VERIFIED_INSTALLER_SHA256 = "e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257";
-const VERIFIED_BACKEND_SHA256 = "7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a";
-const VERIFIED_NOOSPHERE_VERSION = "1.15.3";
+const VERIFIED_INSTALLER_REF = "ffee98fee15dea933ad23483d8a08f911bc271f0";
+const VERIFIED_INSTALLER_SHA256 = "3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57";
+const VERIFIED_BACKEND_SHA256 = "4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac";
+const VERIFIED_NOOSPHERE_VERSION = "1.15.4";
 const VERIFIED_INSTALLER_URL = `https://raw.githubusercontent.com/SweetSophia/noosphere/${VERIFIED_INSTALLER_REF}/install.sh`;
 export function getVerifiedInstallerCommands() {
     return [
+        "# This enables autoRecall even if disabled. With hook access, prompts and recent turns can go to Noosphere.",
+        "# Legacy-only hosts also get allowPromptInjection. To keep recall off, replace --with openclaw with --core-only.",
         "(",
         "  set -e",
         '  installer_dir="$(mktemp -d)"',
@@ -85,8 +87,17 @@ export function registerNoosphereCli(program, rawConfig, rootConfig) {
         console.log("openclaw noosphere doctor");
     });
 }
+function diagnosticConfig(rawConfig, rootConfig) {
+    if (isRecord(rawConfig) && isSecretRef(rawConfig.apiKey)) {
+        return {
+            config: resolveNoosphereEndpoint(rawConfig, process.env),
+            credentialIssue: "OpenClaw supplied an unresolved SecretRef to this CLI. Check gateway startup and run openclaw secrets audit.",
+        };
+    }
+    return { config: resolveNoosphereMemoryConfig(rawConfig, process.env, rootConfig) };
+}
 export async function buildNoosphereStatusReport(rawConfig, rootConfig, options = {}) {
-    const config = resolveNoosphereMemoryConfig(rawConfig, process.env, rootConfig);
+    const { config, credentialIssue } = diagnosticConfig(rawConfig, rootConfig);
     const health = await checkHealthEndpoint(config, options.fetchImpl ?? fetch);
     let memoryStatus;
     if (config.apiKey) {
@@ -102,12 +113,13 @@ export async function buildNoosphereStatusReport(rawConfig, rootConfig, options 
         ok: Boolean(health.ok && config.apiKey && memoryStatus?.ok === true),
         baseUrl: config.baseUrl,
         apiKeyConfigured: Boolean(config.apiKey),
+        ...(credentialIssue ? { credentialIssue } : {}),
         health,
         memoryStatus,
     };
 }
 export async function buildNoosphereDoctorReport(rawConfig, rootConfig, options = {}) {
-    const config = resolveNoosphereMemoryConfig(rawConfig, process.env, rootConfig);
+    const { config, credentialIssue } = diagnosticConfig(rawConfig, rootConfig);
     const checks = [];
     const fetchImpl = options.fetchImpl ?? fetch;
     checks.push({
@@ -120,7 +132,7 @@ export async function buildNoosphereDoctorReport(rawConfig, rootConfig, options 
         id: "config.apiKey",
         label: "API key configured",
         status: config.apiKey ? "pass" : "fail",
-        message: config.apiKey ? `configured (${redactSecret(config.apiKey)})` : "missing apiKey",
+        message: config.apiKey ? `configured (${redactSecret(config.apiKey)})` : credentialIssue ?? "missing apiKey",
     });
     const autoRecall = readBoolean(isRecord(rawConfig) ? rawConfig.autoRecall : undefined) ?? false;
     checks.push({
@@ -177,15 +189,15 @@ export async function buildNoosphereDoctorReport(rawConfig, rootConfig, options 
         }
     }
     const allowPromptInjection = readAllowPromptInjection(rootConfig);
-    const promptInjectionRequired = dbAutoRecall ?? autoRecall;
+    const promptInjectionRequired = autoRecall && dbAutoRecall !== false;
     checks.push({
         id: "hooks.allowPromptInjection",
         label: "Prompt injection hook permission",
         status: allowPromptInjection ? "pass" : promptInjectionRequired ? "fail" : "warn",
         message: allowPromptInjection
-            ? "plugins.entries.noosphere-memory.hooks.allowPromptInjection=true"
+            ? "OpenClaw hook permissions allow prompt recall"
             : promptInjectionRequired
-                ? "set plugins.entries.noosphere-memory.hooks.allowPromptInjection=true"
+                ? "review noosphere-memory hook permissions for conversation access and prompt modification (legacy allowPromptInjection)"
                 : "not required while auto-recall is disabled",
     });
     checks.push({
@@ -224,6 +236,9 @@ function printStatusReport(report, json) {
             console.log("Memory API: FAILED (ok=false)");
         }
     }
+    else if (report.credentialIssue) {
+        console.log(report.credentialIssue);
+    }
     else if (report.apiKeyConfigured) {
         console.log("Memory API: FAILED (no authenticated status response)");
     }
@@ -255,6 +270,7 @@ async function checkHealthEndpoint(config, fetchImpl) {
     try {
         const response = await fetchImpl(`${config.baseUrl}/api/health`, {
             headers: { accept: "application/json" },
+            redirect: "error",
             signal: controller.signal,
         });
         return { ok: response.ok, status: response.status };
@@ -285,7 +301,12 @@ function readAllowPromptInjection(rootConfig) {
     if (!isRecord(entry))
         return false;
     const hooks = entry.hooks;
-    return isRecord(hooks) && hooks.allowPromptInjection === true;
+    if (!isRecord(hooks))
+        return false;
+    if ("allowConversationAccess" in hooks || "allowPromptModification" in hooks) {
+        return hooks.allowConversationAccess === true && hooks.allowPromptModification !== false;
+    }
+    return hooks.allowPromptInjection === true;
 }
 function parsePositiveInteger(value) {
     const parsed = Number(value);

@@ -15,23 +15,29 @@ export function resolveNoosphereMemoryConfig(rawConfig, env = process.env, rootC
     // bypass the host's ownership, permission, size, and timeout policy.
     void rootConfig;
     const config = isRecord(rawConfig) ? rawConfig : {};
+    const endpoint = resolveNoosphereEndpoint(rawConfig, env);
+    const defaultApiKey = readSecret(config.apiKey) ||
+        readString(env.OPENCLAW_NOOSPHERE_API_KEY) ||
+        readString(env.NOOSPHERE_API_KEY);
+    return {
+        ...endpoint,
+        apiKey: defaultApiKey,
+        apiKeys: isRecord(config.apiKeys) ? config.apiKeys : undefined,
+    };
+}
+// Standalone CLI processes can see an unmaterialized SecretRef. They may
+// check public health against the same trusted origin without any credential.
+export function resolveNoosphereEndpoint(rawConfig, env) {
+    const config = isRecord(rawConfig) ? rawConfig : {};
     const baseUrl = normalizeBaseUrl(readString(config.baseUrl) ||
         readString(env.OPENCLAW_NOOSPHERE_BASE_URL) ||
         readString(env.NOOSPHERE_BASE_URL) ||
         DEFAULT_NOOSPHERE_BASE_URL);
     assertTrustedRemoteOrigin(baseUrl, env);
-    const defaultApiKey = readSecret(config.apiKey) ||
-        readString(env.OPENCLAW_NOOSPHERE_API_KEY) ||
-        readString(env.NOOSPHERE_API_KEY);
     const timeoutMs = clampTimeout(config.timeoutMs ??
         readNumber(env.OPENCLAW_NOOSPHERE_TIMEOUT_MS) ??
         readNumber(env.NOOSPHERE_TIMEOUT_MS), DEFAULT_NOOSPHERE_TIMEOUT_MS);
-    return {
-        baseUrl,
-        apiKey: defaultApiKey,
-        apiKeys: isRecord(config.apiKeys) ? config.apiKeys : undefined,
-        timeoutMs,
-    };
+    return { baseUrl, timeoutMs };
 }
 /**
  * Resolve the API key for a specific agent.
@@ -263,12 +269,15 @@ function isPrivateOrReservedIpv6(hostname) {
         discardOnly ||
         documentation);
 }
+export function isSecretRef(value) {
+    return isRecord(value) && ("source" in value || "provider" in value || "id" in value);
+}
 function readSecret(value) {
     if (typeof value === "string" && value.trim())
         return value.trim();
     if (!isRecord(value))
         return undefined;
-    if ("source" in value || "provider" in value || "id" in value) {
+    if (isSecretRef(value)) {
         throw new NoosphereConfigError("Noosphere API key SecretRefs must be resolved by OpenClaw before plugin initialization.");
     }
     if (typeof value.value === "string" && value.value.trim()) {

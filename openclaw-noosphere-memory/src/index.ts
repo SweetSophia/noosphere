@@ -10,7 +10,7 @@ import { createNoosphereSaveTool } from "./tools/save.js";
 import { createNoosphereStatusTool } from "./tools/status.js";
 import { createNoosphereTopicCreateTool } from "./tools/topic-create.js";
 import { createNoosphereTopicsTool } from "./tools/topics.js";
-import { isRecord, readBoolean } from "./config.js";
+import { isRecord, isSecretRef, readBoolean, resolveNoosphereEndpoint } from "./config.js";
 
 // Minimal type for the agent context we need from the OpenClaw plugin SDK.
 // Full type is OpenClawPluginToolContext from openclaw/plugin-sdk/core.
@@ -46,12 +46,14 @@ export default definePluginEntry({
     }
     if (api.registrationMode === "cli-metadata") return;
 
-    // Pre-create the default context for CLI hooks (no agent context needed)
-    const defaultContext = createNoosphereClientContextForAgent(
-      api.pluginConfig,
-      "unknown",
-      api.config,
-    );
+    // Standalone diagnostics and inspection may receive source SecretRefs.
+    // Only the gateway can hydrate them. Never advertise unusable tools.
+    if ((api.registrationMode === "discovery" || api.registrationMode === "tool-discovery") &&
+        isRecord(api.pluginConfig) && isSecretRef(api.pluginConfig.apiKey)) {
+      resolveNoosphereEndpoint(api.pluginConfig, process.env);
+      return;
+    }
+    const defaultContext = createNoosphereClientContextForAgent(api.pluginConfig, "unknown", api.config);
 
     // Register all tools as FACTORIES so they get agentId at execution time.
     // Each time a tool is invoked, the factory is called with the current

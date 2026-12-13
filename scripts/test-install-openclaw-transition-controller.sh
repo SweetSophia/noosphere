@@ -171,6 +171,23 @@ test_controller_artifacts_are_checksum_pinned_and_private() (
   [[ $(sha256_file "$POSTGRES_SWITCH_SCRIPT") == "$POSTGRES_SWITCH_SCRIPT_SHA256" ]]
   [[ $(sha256_file "$POSTGRES_VERIFY_SCRIPT") == "$POSTGRES_VERIFY_SCRIPT_SHA256" ]]
   [[ $(<"$POSTGRES_CONTROLLER_HOME/docker/config.json") == '{}' ]]
+
+  # A retry must preserve guard bytes bound by a previous installer until
+  # the controller completes. Never accept an arbitrary recorded digest.
+  printf '#!/bin/sh\nexit 46\n' > "$POSTGRES_SWITCH_SCRIPT"
+  local PREVIOUS_SWITCH_SCRIPT_SHA256
+  PREVIOUS_SWITCH_SCRIPT_SHA256=$(sha256_file "$POSTGRES_SWITCH_SCRIPT")
+  jq -n --arg digest "$PREVIOUS_SWITCH_SCRIPT_SHA256" \
+    '{phase:"prepared",guardSha256:$digest}' > "$POSTGRES_CONTROLLER_STATE"
+  chmod 600 "$POSTGRES_CONTROLLER_STATE"
+  prepare_postgres_controller_runtime
+  [[ $(sha256_file "$POSTGRES_SWITCH_SCRIPT") == "$PREVIOUS_SWITCH_SCRIPT_SHA256" ]]
+  printf '{"phase":"prepared","guardSha256":"unknown"}\n' > "$POSTGRES_CONTROLLER_STATE"
+  if prepare_postgres_controller_runtime; then fail 'unknown guard accepted'; fi
+  [[ $(sha256_file "$POSTGRES_SWITCH_SCRIPT") == "$PREVIOUS_SWITCH_SCRIPT_SHA256" ]]
+  printf '{"phase":"complete"}\n' > "$POSTGRES_CONTROLLER_STATE"
+  prepare_postgres_controller_runtime
+  [[ $(sha256_file "$POSTGRES_SWITCH_SCRIPT") == "$POSTGRES_SWITCH_SCRIPT_SHA256" ]]
 )
 
 test_artifact_mismatch_preserves_existing_private_targets() (

@@ -12,7 +12,7 @@ const fs = require("node:fs");
 const source = fs.readFileSync(process.env.BACKEND_UNDER_TEST, "utf8");
 const required = [
   'NOOSPHERE_INSTALL_OPENCLAW="${NOOSPHERE_INSTALL_OPENCLAW:-true}"',
-  'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\nfi',
+  'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\n',
   'write_credentials_json "$NOOSPHERE_CREDENTIALS_FILE"',
   'assert_no_symlink_path_components "$target" credential',
   'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  write_credentials_json "$SECRETS_FILE" true',
@@ -58,6 +58,36 @@ for (const template of ["docker-compose.yml", "docker-compose.noosphere.yml"]) {
 NODE
 
 source "$backend"
+
+# The host can require separate consent for installation and access to
+# conversations. No choice about one should authorize the other.
+(
+  run_openclaw() {
+    case "$*" in
+      'config schema --json') printf '%s\n' "$schema" ;;
+      'plugins install '*) printf '%s\n' "$*" ;;
+      *) return 93 ;;
+    esac
+  }
+  hook_schema() {
+    jq -cn --argjson fields "$1" '.properties.plugins.properties.entries.additionalProperties.properties.hooks.properties = $fields'
+  }
+  schema=$(hook_schema '{"allowConversationAccess":{},"allowPromptModification":{}}')
+  unset NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES
+  [[ -z "$(openclaw_hook_patch)" ]]
+  [[ "$(install_openclaw_plugin)" == "plugins install $PLUGIN_SPEC --force --pin" ]]
+  export NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true
+  [[ "$(install_openclaw_plugin)" == "plugins install $PLUGIN_SPEC --force --pin --accept-capabilities" ]]
+  [[ -z "$(openclaw_hook_patch)" ]]
+  PLUGIN_SPEC="$tmp/fixture.tgz"
+  [[ "$(install_openclaw_plugin)" == "plugins install $PLUGIN_SPEC --force --accept-capabilities" ]]
+  schema=$(hook_schema '{"allowPromptInjection":{},"allowConversationAccess":{}}')
+  [[ -z "$(openclaw_hook_patch)" ]]
+  schema=$(hook_schema '{"allowPromptInjection":{}}')
+  [[ "$(openclaw_hook_patch)" == *'allowPromptInjection: true'* ]]
+  schema='{}'
+  [[ -z "$(openclaw_hook_patch)" ]]
+)
 
 # The guided full-scope grant must be requested for a credential the installer
 # creates. An upgrade reuses the key persisted in .env: demanding "*" from that
@@ -574,9 +604,9 @@ SABOTAGED_BACKEND="$tmp/sabotaged.sh" node <<'NODE'
 const fs = require("node:fs");
 const path = process.env.SABOTAGED_BACKEND;
 let source = fs.readFileSync(path, "utf8");
-const guarded = 'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\nfi';
+const guarded = 'if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n  need openclaw\n';
 if (!source.includes(guarded)) throw new Error("cannot locate sabotage target");
-source = source.replace(guarded, "need openclaw");
+source = source.replace(guarded, 'need openclaw\nif [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then\n');
 fs.writeFileSync(path, source);
 NODE
 if INSTALLER_TEST_CONTROL_CHILD=true "$0" "$tmp/sabotaged.sh" >"$tmp/guard-control.out" 2>&1; then

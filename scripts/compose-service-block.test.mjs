@@ -66,8 +66,8 @@ test("the service key is matched exactly, not as a shared prefix", () => {
   assert.ok(block.includes("driver: json-file"));
 });
 
-test("both repository compose templates expose a capped worker block", () => {
-  for (const path of ["../docker-compose.yml", "../docker-compose.noosphere.yml"]) {
+test("the repository and guided installer Compose templates cap worker logs", () => {
+  for (const path of ["../docker-compose.yml", "../docker-compose.noosphere.yml", "../install-openclaw.sh"]) {
     const block = composeServiceBlock(
       readFileSync(new URL(path, import.meta.url), "utf8"),
       "hybrid-worker",

@@ -27,6 +27,7 @@ NODE
 # its launcher bytes exact; the single-file case below separately fetches and
 # checksum-verifies the candidate Hermes archive through the curl fixture.
 mkdir -p "$tmp/launcher"
+candidate_launcher=$launcher
 cp "$launcher" "$tmp/launcher/install.sh"
 cp "$root/VERSION" "$root/install-openclaw.sh" "$tmp/launcher/"
 cp -a "$root/hermes-noosphere-memory" "$tmp/launcher/"
@@ -445,6 +446,71 @@ fi
 env "${common_env[@]}" bash "$launcher" \
   --non-interactive --with openclaw > "$tmp/openclaw.out"
 test "$(<"$tmp/backend-mode.txt")" = true
+grep -q 'enables autoRecall even if previously disabled' "$tmp/openclaw.out"
+grep -q 'allowPromptInjection.*--core-only' "$tmp/openclaw.out"
+
+# Decline OpenClaw, then accept the stubbed Hermes integration. A broken
+# terminal read would default to declining both and fail the selection check.
+printf '#!/bin/sh\nexit 97\n' > "$tmp/fake-bin/openclaw"
+chmod 700 "$tmp/fake-bin/openclaw"
+printf 'n\ny\nn\nn\n' | env "${common_env[@]}" SHELL=/bin/bash APP_URL=http://127.0.0.1:6578 LAUNCHER="$launcher" \
+  timeout 20s script -qec 'bash "$LAUNCHER"' /dev/null > "$tmp/declined.out"
+awk '
+  /autoRecall.*prompts and recent turns.*Noosphere/ { warning = NR }
+  /Review the custom backend.*allowPromptInjection.*--core-only/ { legacy = NR }
+  /Configure Noosphere for detected OpenClaw/ { prompt = NR }
+  END { exit !(warning && legacy && prompt && warning < prompt && legacy < prompt) }
+' "$tmp/declined.out"
+test "$(<"$tmp/backend-mode.txt")" = false
+test "$(<"$tmp/backend-mode.txt.integrations")" = hermes
+mkdir "$tmp/standalone"
+cp "$root/install.sh" "$tmp/standalone/install.sh"
+printf 'n\nn\nn\nn\n' | env "${common_env[@]}" SHELL=/bin/bash NOOSPHERE_BACKEND_PATH='' LAUNCHER="$tmp/standalone/install.sh" \
+  timeout 20s script -qec 'bash "$LAUNCHER" --dry-run' /dev/null > "$tmp/fallback.out"
+awk '
+  /fallback sets allowPromptInjection on every host.*reject.*--core-only/ { warning = NR }
+  /Configure Noosphere for detected OpenClaw/ { prompt = NR }
+  END { exit !(warning && prompt && warning < prompt) }
+' "$tmp/fallback.out"
+cp "$root/install-openclaw.sh" "$tmp/standalone/install-openclaw.sh"
+env "${common_env[@]}" NOOSPHERE_BACKEND_PATH='' bash "$tmp/standalone/install.sh" --dry-run --with openclaw > "$tmp/sibling.out"
+grep -q 'Legacy-only hosts.*allowPromptInjection.*--core-only' "$tmp/sibling.out"
+# Remove the sibling after selection, before the backend is opened.
+mkdir "$tmp/vanishing"
+cp "$candidate_launcher" "$tmp/vanishing/install.sh"
+cp "$(dirname "$candidate_launcher")/install-openclaw.sh" "$tmp/vanishing/install-openclaw.sh"
+env "${common_env[@]}" NOOSPHERE_BACKEND_PATH='' python3 - "$tmp/vanishing" <<'PY'
+import fcntl, os, pty, select, subprocess, sys, termios
+root = sys.argv[1]
+master, slave = pty.openpty()
+with subprocess.Popen(["bash", root + "/install.sh"], stdin=slave, stdout=slave, stderr=slave,
+                      start_new_session=True,
+                      preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0)) as child:
+    os.close(slave)
+    try:
+        output = b""
+        while b"Configure Noosphere for detected OpenClaw" not in output:
+            assert select.select([master], [], [], 10)[0], "no OpenClaw prompt"
+            output += os.read(master, 4096)
+        assert b"Legacy-only hosts" in output
+        os.unlink(root + "/install-openclaw.sh")
+        os.write(master, b"y\nn\nn\nn\n")
+        assert child.wait(timeout=15) == 1
+        while select.select([master], [], [], 1)[0]:
+            try:
+                data = os.read(master, 4096)
+            except OSError:
+                break
+            if not data:
+                break
+            output += data
+        assert b"Selected installer sibling is missing or unsafe" in output
+    finally:
+        if child.poll() is None:
+            child.kill()
+        os.close(master)
+PY
+rm "$tmp/fake-bin/openclaw"
 
 test "$(grep -c 'Configure Noosphere for detected Kilo Code' "$launcher")" = 1
 if bash "$launcher" --dry-run >/dev/null 2>&1; then

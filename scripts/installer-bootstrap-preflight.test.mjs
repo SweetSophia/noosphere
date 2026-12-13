@@ -25,6 +25,7 @@ function installFixture(t, options = {}) {
   mkdirSync(backup, { recursive: true });
   if (options.persisted !== false) {
     const settings = [`NOOSPHERE_BOOTSTRAP_API_KEY=${bootstrapKey}`];
+    if (options.recovered) settings.push("NOOSPHERE_PORT=6578");
     if (options.completeEnv) {
       for (const key of ["POSTGRES_PASSWORD", "POSTGRES_MIGRATION_PASSWORD", "POSTGRES_APP_PASSWORD",
         "POSTGRES_HYBRID_ADMIN_PASSWORD", "POSTGRES_HYBRID_WORKER_PASSWORD", "NEXTAUTH_SECRET", "NOOSPHERE_ADMIN_PASSWORD"]) {
@@ -50,14 +51,44 @@ function installFixture(t, options = {}) {
     apiKey: options.defaultKey ?? defaultKey,
     integrationApiKeys: { opencode: toolKey, kilocode: "noo_fixture_unselected" },
   }), { mode: 0o600 });
-  if (!options.switchRequired) {
+  if (options.recovered) {
+    const pluginDir = path.join(root, ".docker", "cli-plugins");
+    mkdirSync(pluginDir, { recursive: true });
+    writeFileSync(path.join(pluginDir, "version.txt"), "fixture-compose\n");
+    writeFileSync(path.join(pluginDir, "docker-compose"), '#!/bin/sh\ncat "$(dirname "$0")/version.txt"\n', { mode: 0o700 });
+    writeFileSync(path.join(backup, "noosphere_postgres_data.phase-a2b.json"),
+      JSON.stringify({ mode: "switch", phase: "recovered", appWasRunning: options.wasRunning ?? true }), { mode: 0o600 });
+    writeFileSync(path.join(bin, "guard"), `#!/bin/bash
+set -eu
+root=$(dirname "$(dirname "$0")")
+[[ $DOCKER_HOST == unix:///fixture/docker.sock && $XDG_RUNTIME_DIR == "$root" ]] || exit 95
+[[ $NOOSPHERE_A2B_LOCK_FD == 8 && $(readlink /proc/$$/fd/8) == "$NOOSPHERE_A2B_LOCK_PATH" ]] || exit 95
+[[ $* == "--compose-file $root/docker-compose.yml --env-file $root/.env --db-container noosphere-openclaw-db --app-container noosphere-openclaw-app --backup-dir $root/backups/postgres-pgvector" ]] || exit 95
+if env | grep -Eq '^(NOOSPHERE_PORT|APP_URL|NOOSPHERE_IMAGE|COMPOSE_PROJECT_NAME|POSTGRES_PASSWORD)='; then exit 96; fi
+grep -qx 'NOOSPHERE_PORT=6578' "$root/.env"
+[[ $DOCKER_CONFIG == "$root"/.recovery-docker.* ]] || exit 97
+[[ $(docker compose version) == fixture-compose ]] || exit 98
+echo guard >> "$root/trace"
+exit 42
+`, { mode: 0o700 });
+  } else if (!options.switchRequired) {
     writeFileSync(path.join(backup, "noosphere_postgres_data.phase-a2b.json"), '{"mode":"new-install","phase":"complete"}');
   }
 
   writeFileSync(path.join(bin, "docker"), `#!/bin/bash
 set -euo pipefail
 case "$*" in
-  'compose version') ;;
+  'compose version')
+    if [[ -v DOCKER_CONFIG ]]; then
+      plugin_dir=$(jq -er '.cliPluginsExtraDirs[0]' "$DOCKER_CONFIG/config.json")
+      "$plugin_dir/docker-compose" version
+    fi ;;
+  'info --format {{json .ClientInfo.Plugins}}')
+    plugin_dir="$HOME/.docker/cli-plugins"
+    if [[ -v DOCKER_CONFIG ]]; then
+      plugin_dir=$(jq -er '.cliPluginsExtraDirs[0]' "$DOCKER_CONFIG/config.json")
+    fi
+    printf '[{"Name":"compose","Path":"%s/docker-compose"}]\\n' "$plugin_dir" ;;
   'ps --no-trunc --filter name=^/noosphere-openclaw-db$ --format {{.ID}}')
     if grep -qx stop "$FIXTURE_TRACE" && [[ $FIXTURE_REPLACE_DB == true ]]; then
       echo ${"c".repeat(64)}
@@ -92,27 +123,39 @@ case "$*" in
   *) echo "unexpected fixture Docker command" >&2; exit 93 ;;
 esac
 `, { mode: 0o700 });
-  // The host-side dependency check needs curl and jq. These fixtures never
-  // contact the network and only read the two local journal fields.
+  // Keep the host checks offline. Use real jq on the local fixtures.
   writeFileSync(path.join(bin, "curl"), '#!/bin/bash\necho curl >> "$FIXTURE_TRACE"\nexit 94\n', { mode: 0o700 });
-  writeFileSync(path.join(bin, "openclaw"), "#!/bin/bash\nexit 96\n", { mode: 0o700 });
-  writeFileSync(path.join(bin, "jq"), `#!/bin/bash
-[[ $1 == -e && $3 == "$NOOSPHERE_HOME/backups/postgres-pgvector/noosphere_postgres_data.phase-a2b.json" ]] || exit 95
-case "$2" in
-  *'or .mode == "new-install") and .phase == "complete"') [[ -f $3 ]] ;;
-  *) exit 1 ;;
-esac
+  writeFileSync(path.join(bin, "openclaw"), `#!/bin/bash
+[[ "$*" == "config validate --json" ]] || exit 96
+printf '%s\\n' "$FIXTURE_VALIDATION"
+[[ "$FIXTURE_VALIDATION" == '{"valid":true}' ]]
 `, { mode: 0o700 });
   const harness = path.join(root, "run.sh");
+  if (options.pendingController) {
+    writeFileSync(path.join(root, "controller-state.json"), '{"phase":"prepared"}', { mode: 0o600 });
+  }
   writeFileSync(harness, `source "$1"
-acquire_postgres_operation_lock() { :; }
+command() {
+  if [[ $FIXTURE_MISSING_CLI == true && $* == "-v openclaw" ]]; then return 1; fi
+  builtin command "$@"
+}
+acquire_postgres_operation_lock() {
+  POSTGRES_LOCK_DOCKER_HOST=unix:///fixture/docker.sock
+  export NOOSPHERE_A2B_LOCK_FD=8 NOOSPHERE_A2B_LOCK_PATH=$NOOSPHERE_HOME/op.lock
+  exec 8>"$NOOSPHERE_A2B_LOCK_PATH"
+  flock -n 8
+}
 prepare_postgres_controller_runtime() {
+  POSTGRES_CONTROLLER_HOME=$NOOSPHERE_HOME/controller-home
+  POSTGRES_SWITCH_SCRIPT=$NOOSPHERE_HOME/bin/guard
   POSTGRES_CONTROLLER_ROOT=$NOOSPHERE_HOME
   POSTGRES_CONTROLLER_STATE=$NOOSPHERE_HOME/controller-state.json
   POSTGRES_CONTROLLER_SOURCE=$NOOSPHERE_HOME/source.yml
   POSTGRES_CONTROLLER_CANDIDATE=$NOOSPHERE_HOME/candidate.yml
 }
-reconcile_postgres_controller_before_configuration() { :; }
+assert_postgres_controller_bootstrap_node() { :; }
+run_existing_postgres_controller_transition() { echo resume >> "$FIXTURE_TRACE"; }
+reacquire_postgres_operation_lock_from_manifest() { echo reacquire >> "$FIXTURE_TRACE"; }
 route_postgres_install_transition() {
   if [[ $existing_switch_required == true ]]; then
     echo controller >> "$FIXTURE_TRACE"
@@ -133,14 +176,19 @@ main
       PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
       HOME: root,
       TMPDIR: root,
+      XDG_RUNTIME_DIR: root,
+      ...(options.recovered ? { NOOSPHERE_PORT: "6678", COMPOSE_PROJECT_NAME: "unrelated", NOOSPHERE_IMAGE: "upgrade:only" } : {}),
       APP_URL: "http://127.0.0.1:6578",
       NOOSPHERE_HOME: root,
       NOOSPHERE_INSTALL_OPENCLAW: String(options.openclaw ?? false),
+      ...(options.acceptCapabilities === undefined ? {} : { NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES: options.acceptCapabilities }),
       NOOSPHERE_CREDENTIALS_FILE: outputPath("installer", credentialsFile),
       NOOSPHERE_SECRETS_FILE: outputPath("openclaw", secretFile),
       NOOSPHERE_INSTALLER_INTEGRATIONS: options.integrations ?? "",
       ...(options.fullAccess === undefined ? {} : { NOOSPHERE_BOOTSTRAP_FULL_ACCESS: options.fullAccess }),
       FIXTURE_TRACE: trace,
+      FIXTURE_MISSING_CLI: String(options.missingCli ?? false),
+      FIXTURE_VALIDATION: JSON.stringify(options.validation ?? { valid: true }),
       FIXTURE_SQL: sql,
       FIXTURE_PROBE: options.probe ?? "scoped\nf",
       FIXTURE_BEFORE_STOP: options.beforeStop ?? options.probe ?? "scoped\nf",
@@ -183,6 +231,82 @@ for (const [label, options] of [
     assert.ok(result.composeUnchanged);
   });
 }
+
+test("a host rejecting the previous installer hook stops before database or service changes", (t) => {
+  const validation = {
+    valid: false,
+    issues: [{ path: "plugins.entries.noosphere-memory.hooks", message: 'Unrecognized key: "allowPromptInjection"' }],
+  };
+  const result = installFixture(t, { openclaw: true, validation, completeEnv: true });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /plugins\.entries\.noosphere-memory\.hooks\.allowPromptInjection/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
+
+for (const [app, wasRunning] of [
+  ["running", true],
+  ["stopped", true],
+  ["stopped", false],
+]) {
+  test(`legacy recovered switch uses saved settings before OpenClaw rejection (${app}, wasRunning=${wasRunning})`, (t) => {
+    const result = installFixture(t, {
+      recovered: true, app, wasRunning, completeEnv: true, openclaw: true,
+      validation: { valid: false, issues: [{ path: "plugins", message: "invalid" }] },
+    });
+    assert.equal(result.status, 42, result.output);
+    assert.equal(result.trace, "guard");
+    assert.ok(result.composeUnchanged);
+  });
+}
+
+test("legacy rollback never stops a serving writer that contradicts the journal", (t) => {
+  const result = installFixture(t, {
+    recovered: true, app: "running", wasRunning: false, completeEnv: true, openclaw: true,
+  });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /running app conflicts with the recovery journal/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
+
+for (const [label, options, expected] of [
+  ["invalid config", { validation: { valid: false, issues: [{ path: "plugins", message: "invalid" }] } }, /openclaw config validate/],
+  ["missing CLI", { missingCli: true }, /Missing required command: openclaw/],
+  ["invalid consent", { acceptCapabilities: "yes" }, /NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES/],
+]) {
+  test(`pending controller recovery precedes OpenClaw rejection for ${label}`, (t) => {
+    const result = installFixture(t, { pendingController: true, completeEnv: true, openclaw: true, ...options });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, expected);
+    assert.equal(result.trace, "resume\nreacquire");
+    assert.ok(result.composeUnchanged);
+  });
+}
+
+test("other validation errors stop the upgrade without logging the report", (t) => {
+  const validation = { valid: false, issues: [{ path: "other", message: "private_fixture_value" }] };
+  const result = installFixture(t, { openclaw: true, validation, completeEnv: true });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /openclaw config validate/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
+
+test("a fresh OpenClaw profile without a config file can proceed", (t) => {
+  const validation = { valid: false, error: { type: "cli_error", message: "file not found" } };
+  const result = installFixture(t, { openclaw: true, validation, completeEnv: true });
+  assert.equal(result.status, 42, result.output);
+  assert.equal(result.trace, "probe\npull\nprobe\nstop\nprobe");
+});
+
+test("invalid OpenClaw consent stops before any new transition", (t) => {
+  const result = installFixture(t, { openclaw: true, acceptCapabilities: "yes" });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
 
 test("a malformed default integration key fails before the controller even with ADMIN access", (t) => {
   const result = installFixture(t, { defaultKey: "private_fixture_value", probe: "admin\nt", switchRequired: true });

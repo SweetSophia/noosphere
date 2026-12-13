@@ -8,27 +8,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.4] - Unreleased
+
+This patch updates the application, the five npm packages, the Hermes
+provider and the guided installer together.
+
 ### Fixed
 - Check bootstrap and selected integration credentials against the running
   managed database before starting a guided upgrade. Report revoked credentials
   and missing key-management authority before the installer stops the app.
   Recheck after the image pull and after shutdown. If the check fails during
   shutdown, try to restart the original container before applying any migrations.
-- Update the root dependency graph and MCP lockfile for new audit advisories.
+- Reject malformed credentials and unusable output paths before stopping
+  the app or creating keys. Resolve relative paths from the launch directory.
+  Skip unused OpenClaw secrets during fully configured core-only upgrades.
+- Update Next.js to 16.4.6 and refresh application and MCP dependencies.
   Bundle the matching OpenCode and Kilo plugin and SDK pairs in adapter tarballs
   so clean npm installs resolve cross-spawn 7.1.2.
+- Reference the bundled OpenClaw helper by its exact release version so
+  `npm ls --all` can validate a fresh install outside the source checkout.
+- Support explicit OpenClaw capability consent and preserve current host
+  hook permissions. Review [conversation access](https://github.com/SweetSophia/noosphere/blob/master/docs/OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#conversation-hook-permissions)
+  before using automatic recall. Standalone diagnostics explain unresolved
+  gateway credentials without reading the secret provider.
 - Preserve the disk-budget diagnostic when the TOML qualification test runner
   exits before writing its first trace entry.
 
 ### Changed
-- Bound the hybrid worker's retained Docker diagnostics in the repository Compose
-  templates (`docker-compose.yml` and `docker-compose.noosphere.yml`) with a
-  per-service `json-file` cap of 10 MiB x 3 files, without changing Docker's
-  daemon-wide defaults. The Compose template embedded in `install-openclaw.sh`
-  stays uncapped until the coordinated release can republish its pinned digest.
-- Guard the worker log cap with a repository policy check so it cannot silently
-  disappear from a Compose template again, and record the pre-change log driver
-  and daemon default in the activation runbook.
+- Limit the hybrid worker's Docker logs to three files of about 10 MiB each
+  in both Compose files and the guided installer. Existing workers keep their
+  current settings until recreated. Follow the
+  [log retention procedure](https://github.com/SweetSophia/noosphere/blob/master/docs/HYBRID-RETRIEVAL-ACTIVATION.md#worker-diagnostic-log-retention-separate-from-release-publication)
+  to preserve diagnostics before recreation.
 
 ## [1.15.3] - 2026-11-13
 
@@ -750,6 +761,7 @@ changes.
   history (`git log v1.8.0..v1.9.0`) for the full set of changes.
 
 [Unreleased]: https://github.com/SweetSophia/noosphere/compare/v1.15.3...HEAD
+[1.15.4]: https://github.com/SweetSophia/noosphere/compare/v1.15.3...HEAD
 [1.15.3]: https://github.com/SweetSophia/noosphere/compare/v1.15.2...v1.15.3
 [1.15.2]: https://github.com/SweetSophia/noosphere/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/SweetSophia/noosphere/compare/v1.15.0...v1.15.1

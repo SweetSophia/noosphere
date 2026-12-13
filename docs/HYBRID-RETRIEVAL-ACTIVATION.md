@@ -227,7 +227,8 @@ container with `--add-host host.docker.internal:host-gateway` against
 
 ## Worker diagnostic log retention (separate from release publication)
 
-The repository Compose templates cap the `hybrid-worker` service's Docker
+The repository Compose templates and the 1.15.4 guided installer cap the
+`hybrid-worker` service's Docker
 diagnostics with `max-size: "10m"` and `max-file: "3"`, and pin the
 `json-file` driver so the cap applies even when the daemon default differs.
 The driver is pinned per service; Docker's daemon-wide default is untouched.
@@ -243,23 +244,18 @@ the deployment's actual log rate before activation and archive or ship
 off-box any evidence older than the implied window first: rotation is not a
 replacement for incident evidence.
 
-Scope: `docker-compose.yml` and `docker-compose.noosphere.yml` carry the cap.
-The Compose template embedded in `install-openclaw.sh` does not - that file is
-a digest-pinned published artifact, so changing it requires the coordinated
-release digest cascade and is deliberately out of scope here. A deployment
-whose worker still runs from an installer-generated Compose file stays
-uncapped until that release lands; `docs/HERMES-INSTALLER-HYBRID.md` covers
-that stack's compose invocation.
+The cap is present in `docker-compose.yml`, `docker-compose.noosphere.yml`
+and the template embedded in `install-openclaw.sh`. Older generated files
+and existing containers retain their previous settings. See the
+[guided installer runbook](HERMES-INSTALLER-HYBRID.md) for the corresponding
+Compose invocation.
 
-This procedure applies only where the worker's own Compose file actually
-declares the cap. Before step 1, resolve the worker's Compose file (the
-discovery block in step 3 records it) and confirm it declares the `logging:`
-block with `max-size: "10m"` and `max-file: "3"` for `hybrid-worker`. A
-worker still running from an installer-generated Compose file has nothing to
-activate here: the cap arrives with the release that changes that template, so
-wait for that release instead of running this procedure. On such a stack the
-step 6 `LogConfig` check can never pass, and this runbook does not ask the
-operator to fake it.
+Before step 1, identify the worker's own Compose file (the discovery block
+in step 3 records it). Confirm that the `hybrid-worker` service declares a
+`logging:` block with `driver: json-file`, `max-size: "10m"` and
+`max-file: "3"`. If the block is missing, wait for an approved upgrade
+that supplies it before following this procedure. A running worker picks up
+the new limits only when it is recreated.
 
 Activation belongs to the next approved worker deployment unless disk pressure
 requires separately approved immediate action. These snippets require Bash,

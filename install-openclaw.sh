@@ -56,7 +56,7 @@ NOOSPHERE_HYBRID_QUEUE_WARNING_DEPTH="${NOOSPHERE_HYBRID_QUEUE_WARNING_DEPTH:-}"
 NOOSPHERE_HYBRID_QUEUE_CRITICAL_DEPTH="${NOOSPHERE_HYBRID_QUEUE_CRITICAL_DEPTH:-}"
 NOOSPHERE_HYBRID_QUEUE_WARNING_AGE_SECONDS="${NOOSPHERE_HYBRID_QUEUE_WARNING_AGE_SECONDS:-}"
 NOOSPHERE_HYBRID_QUEUE_CRITICAL_AGE_SECONDS="${NOOSPHERE_HYBRID_QUEUE_CRITICAL_AGE_SECONDS:-}"
-PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}"
+PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}"
 SECRETS_DIR="${OPENCLAW_SECRETS_DIR:-$HOME/.openclaw/secrets}"
 [[ $SECRETS_DIR == /* ]] || SECRETS_DIR="$invocation_dir/$SECRETS_DIR"
 SECRETS_FILE="${NOOSPHERE_SECRETS_FILE:-$SECRETS_DIR/noosphere-memory.json}"
@@ -64,11 +64,12 @@ SECRETS_FILE="${NOOSPHERE_SECRETS_FILE:-$SECRETS_DIR/noosphere-memory.json}"
 SECRET_PROVIDER_ID="${NOOSPHERE_SECRET_PROVIDER_ID:-noosphere-memory}"
 PLUGIN_ID="noosphere-memory"
 POSTGRES_CONTROLLER_SCRIPT_SHA256='996c7a96b4b3be91db3754d7fdef92a00f7943340316b124e6932abc505770aa'
-POSTGRES_CONTROLLER_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/9da4af0a7b2275aa91eecd102095e0e470bbb0e3/scripts/run-pgvector-transition-controller.sh'
-POSTGRES_SWITCH_SCRIPT_SHA256='aa364a1d3344905972d87d02c1c0b6954558b4fbd610474a02ebf730861fb479'
-POSTGRES_SWITCH_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/9da4af0a7b2275aa91eecd102095e0e470bbb0e3/scripts/switch-pgvector-compose.sh'
+POSTGRES_CONTROLLER_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/62b14120b89e11d901f164f3cf87a0e45e71326c/scripts/run-pgvector-transition-controller.sh'
+POSTGRES_SWITCH_SCRIPT_SHA256='8451847dbbd50687dbf34db207f9f62e774d5b1a5f687ae8628a4d7664ac8948'
+PREVIOUS_SWITCH_SCRIPT_SHA256='aa364a1d3344905972d87d02c1c0b6954558b4fbd610474a02ebf730861fb479'
+POSTGRES_SWITCH_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/62b14120b89e11d901f164f3cf87a0e45e71326c/scripts/switch-pgvector-compose.sh'
 POSTGRES_VERIFY_SCRIPT_SHA256='1f17bf84739a5d9d2c4c25b456d72a2e987b1a5ede3b22370e817160fb850134'
-POSTGRES_VERIFY_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/9da4af0a7b2275aa91eecd102095e0e470bbb0e3/scripts/verify-deploy.sh'
+POSTGRES_VERIFY_SCRIPT_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/62b14120b89e11d901f164f3cf87a0e45e71326c/scripts/verify-deploy.sh'
 EXPLICIT_POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
 EXPLICIT_POSTGRES_MIGRATION_PASSWORD="${POSTGRES_MIGRATION_PASSWORD:-}"
 EXPLICIT_POSTGRES_APP_PASSWORD="${POSTGRES_APP_PASSWORD:-}"
@@ -101,6 +102,58 @@ run_openclaw() {
     -u NOOSPHERE_HYBRID_CACHE_HMAC_KEYS_JSON \
     -u NOOSPHERE_HYBRID_CACHE_HMAC_KEYS_B64 \
     openclaw "$@"
+}
+
+# Older guided installs wrote a hook field that newer hosts reject. Check the
+# effective host config before any transition. Never print raw validation data.
+preflight_openclaw_config() {
+  local report
+  if report=$(run_openclaw config validate --json 2>/dev/null); then
+    return 0
+  fi
+  # A first install has no config yet. Older CLIs may not offer JSON validation.
+  if jq -e '.error.message == "file not found" and (.issues | length) == 0' <<<"$report" >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! jq -e '.valid == false' <<<"$report" >/dev/null 2>&1; then
+    echo 'OpenClaw config validation unavailable. Check your host configuration before upgrading.' >&2
+    return 0
+  fi
+  if jq -e 'any(.issues[]?; .path == "plugins.entries.noosphere-memory.hooks"
+      and (.message | contains("allowPromptInjection")))' <<<"$report" >/dev/null 2>&1; then
+    echo 'OpenClaw rejected the legacy hook. Remove plugins.entries.noosphere-memory.hooks.allowPromptInjection, preserve existing grants, then run openclaw config validate and retry.' >&2
+  else
+    echo 'OpenClaw configuration is invalid. Run openclaw config validate, correct the reported issues and retry.' >&2
+  fi
+  return 1
+}
+
+install_openclaw_plugin() {
+  local -a PLUGIN_INSTALL_ARGS
+  PLUGIN_INSTALL_ARGS=(plugins install "$PLUGIN_SPEC" --force)
+  if [[ "$PLUGIN_SPEC" == npm:* ]]; then
+    PLUGIN_INSTALL_ARGS+=(--pin)
+  fi
+  if [[ "${NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES:-false}" == true ]]; then
+    PLUGIN_INSTALL_ARGS+=(--accept-capabilities)
+  fi
+  if ! run_openclaw "${PLUGIN_INSTALL_ARGS[@]}"; then
+    echo 'OpenClaw installation failed. If the host requests capability consent, review the plugin and its source before retrying with NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true.' >&2
+    return 1
+  fi
+}
+
+# Preserve the legacy installer behavior only on hosts that advertise the
+# old permission. On newer hosts, leave both hook grants under operator control.
+openclaw_hook_patch() {
+  if run_openclaw config schema --json | jq -e '
+    .properties.plugins.properties.entries.additionalProperties.properties.hooks.properties
+    | has("allowPromptInjection") and (has("allowConversationAccess") or has("allowPromptModification") | not)
+  ' >/dev/null; then
+    printf '%s' 'hooks: { allowPromptInjection: true },'
+  else
+    echo 'OpenClaw hook permissions left unchanged. For auto-recall, review conversation access and prompt modification for noosphere-memory in the OpenClaw setup guide.' >&2
+  fi
 }
 
 random_secret() {
@@ -754,7 +807,7 @@ resolve_runtime_config() {
   NOOSPHERE_PORT="${NOOSPHERE_PORT:-$(env_get "$runtime_env" NOOSPHERE_PORT)}"
   NOOSPHERE_PORT="${NOOSPHERE_PORT:-6578}"
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-$(env_get "$runtime_env" NOOSPHERE_VERSION)}"
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}"
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}"
   if ((NOOSPHERE_VERSION_WAS_EXPLICIT == 1 && NOOSPHERE_IMAGE_WAS_EXPLICIT == 0)); then
     # A version-bound public upgrade must not inherit an installer-persisted
     # image from the previous release. Operators retaining a custom registry or
@@ -885,9 +938,28 @@ prepare_postgres_controller_runtime() {
   prepare_guard_script scripts/run-pgvector-transition-controller.sh \
     "$POSTGRES_CONTROLLER_SCRIPT_URL" "$POSTGRES_CONTROLLER_SCRIPT_SHA256" \
     "$POSTGRES_CONTROLLER_SCRIPT"
-  prepare_guard_script scripts/switch-pgvector-compose.sh \
-    "$POSTGRES_SWITCH_SCRIPT_URL" "$POSTGRES_SWITCH_SCRIPT_SHA256" \
-    "$POSTGRES_SWITCH_SCRIPT"
+  # An interrupted controller has already bound the installed guard's
+  # digest. Do not replace it with a new release before reconciliation.
+  local guard_digest=$POSTGRES_SWITCH_SCRIPT_SHA256
+  if [[ -e "$POSTGRES_CONTROLLER_STATE" || -L "$POSTGRES_CONTROLLER_STATE" ]]; then
+    assert_installer_owned_regular_file "$POSTGRES_CONTROLLER_STATE" || return 1
+    guard_digest=$(jq -er --arg current "$POSTGRES_SWITCH_SCRIPT_SHA256" \
+      'if .phase == "complete" then $current else .guardSha256 end' "$POSTGRES_CONTROLLER_STATE") || return 1
+  fi
+  if [[ "$guard_digest" == "$PREVIOUS_SWITCH_SCRIPT_SHA256" ]]; then
+    assert_installer_owned_regular_file "$POSTGRES_SWITCH_SCRIPT" || return 1
+    [[ $(sha256sum "$POSTGRES_SWITCH_SCRIPT" | awk '{print $1}') == "$guard_digest" ]] || {
+      echo 'Interrupted controller guard differs from its recorded checksum.' >&2
+      return 1
+    }
+  elif [[ "$guard_digest" == "$POSTGRES_SWITCH_SCRIPT_SHA256" ]]; then
+    prepare_guard_script scripts/switch-pgvector-compose.sh \
+      "$POSTGRES_SWITCH_SCRIPT_URL" "$POSTGRES_SWITCH_SCRIPT_SHA256" \
+      "$POSTGRES_SWITCH_SCRIPT"
+  else
+    echo 'Unknown controller guard checksum. Resume with the original verified installer.' >&2
+    return 1
+  fi
   prepare_guard_script scripts/verify-deploy.sh \
     "$POSTGRES_VERIFY_SCRIPT_URL" "$POSTGRES_VERIFY_SCRIPT_SHA256" \
     "$POSTGRES_VERIFY_SCRIPT"
@@ -977,6 +1049,18 @@ assert_postgres_controller_bootstrap_node() {
   PATH="$bootstrap_path" node -e 'process.exit(0)'
 }
 
+selected_compose_plugin() {
+  local docker_path=$1 docker_host=$2 plugin_path
+  plugin_path=$(DOCKER_HOST="$docker_host" \
+    "$docker_path" info --format '{{json .ClientInfo.Plugins}}' |
+    jq -er '[.[] | select(.Name == "compose") | .Path] | if length == 1 then .[0] else error("Compose plugin identity is ambiguous") end') || return 1
+  [[ "$plugin_path" == /* && -f "$plugin_path" && -x "$plugin_path" ]] || {
+    echo "Docker Compose plugin is unavailable or unsafe: $plugin_path" >&2
+    return 1
+  }
+  printf '%s\n' "$plugin_path"
+}
+
 write_postgres_controller_manifest() {
   local docker_path docker_host engine_id plugin_path platform fixed_path lock_root
   local compose_version_sha effective_compose_sha manifest_temp app_url config_file
@@ -1012,14 +1096,8 @@ write_postgres_controller_manifest() {
     linux/amd64|linux/arm64) ;;
     *) echo "Unsupported Docker engine platform for controller execution: $platform" >&2; return 1 ;;
   esac
-  plugin_path=$(DOCKER_HOST="$docker_host" \
-    "$docker_path" info --format '{{json .ClientInfo.Plugins}}' |
-    jq -er '[.[] | select(.Name == "compose") | .Path] | if length == 1 then .[0] else error("Compose plugin identity is ambiguous") end')
-  plugin_path=$(realpath "$plugin_path")
-  [[ -f "$plugin_path" && -x "$plugin_path" && ! -L "$plugin_path" ]] || {
-    echo "Docker Compose plugin is unavailable or unsafe: $plugin_path" >&2
-    return 1
-  }
+  plugin_path=$(selected_compose_plugin "$docker_path" "$docker_host") || return 1
+  plugin_path=$(realpath "$plugin_path") || return 1
   fixed_path='/usr/sbin:/usr/bin:/sbin:/bin'
   compose_version_sha=$(postgres_controller_compose_version_signature \
     "$docker_host" "$docker_path" "$fixed_path" "$POSTGRES_CONTROLLER_HOME")
@@ -1365,6 +1443,7 @@ acquire_postgres_operation_lock() {
   }
   export NOOSPHERE_A2B_LOCK_FD=8
   export NOOSPHERE_A2B_LOCK_PATH="$lock_path"
+  POSTGRES_LOCK_DOCKER_HOST=$docker_host
 }
 
 reacquire_postgres_operation_lock_from_manifest() {
@@ -1804,9 +1883,6 @@ esac
 need docker
 need node
 need curl
-if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
-  need openclaw
-fi
 need jq
 need sha256sum
 need flock
@@ -1828,6 +1904,86 @@ prepare_postgres_controller_runtime
 # Resume or reconcile controller-owned state before prompts or runtime-config
 # writes can change bound inputs.
 reconcile_postgres_controller_before_configuration
+
+postgres_evidence="$POSTGRES_BACKUP_DIR/noosphere_postgres_data.phase-a2b.json"
+# A durable recovered journal means the exact-source database, authorization
+# marker, and source-gated Compose file have already crossed the rollback
+# commit boundary. Let the guard verify and archive that state before this
+# installer publishes any candidate desired state. The guard deliberately
+# returns non-zero after recovery, so the operator must rerun from a fresh
+# transaction rather than continuing in the same invocation.
+if [[ -f "$postgres_evidence" ]] &&
+   jq -e '.mode == "switch" and .phase == "recovered"' "$postgres_evidence" >/dev/null 2>&1; then
+  assert_installer_owned_regular_file "$postgres_evidence" || exit 1
+  assert_installer_owned_regular_file "$NOOSPHERE_HOME/.env" || exit 1
+  assert_installer_owned_regular_file "$NOOSPHERE_HOME/docker-compose.yml" || exit 1
+  # A legacy guard may have restarted the source app just before interruption.
+  # Let that guard verify and restore its original writer policy. Controller
+  # state owns its own recovery and must never enter this path.
+  if [[ -e "$POSTGRES_CONTROLLER_STATE" || -L "$POSTGRES_CONTROLLER_STATE" ]]; then
+    echo 'Recovered journal conflicts with PostgreSQL controller state. Refusing legacy recovery.' >&2
+    exit 1
+  fi
+  jq -e '.appWasRunning | type == "boolean"' "$postgres_evidence" >/dev/null || {
+    echo 'Missing or invalid app state in the recovery journal.' >&2
+    exit 1
+  }
+  if jq -e '.appWasRunning == false' "$postgres_evidence" >/dev/null; then
+    app_id=$(running_installer_container app) || exit 1
+    if [[ -n "$app_id" ]]; then
+      echo 'The running app conflicts with the recovery journal. Verify the source writer before retrying.' >&2
+      exit 1
+    fi
+  fi
+  echo 'Finalizing the verified PostgreSQL source recovery before publishing the candidate template...'
+  # Use only the selected Compose directory in a private Docker config.
+  # Copying a plugin can break wrappers that need files next to the executable.
+  local compose_plugin compose_digest recovery_plugin
+  local -a recovery_env
+  compose_plugin=$(selected_compose_plugin "$(command -v docker)" "$POSTGRES_LOCK_DOCKER_HOST") || exit 1
+  compose_digest=$(sha256sum "$compose_plugin" | awk '{print $1}') || exit 1
+  recovery_config=$(mktemp -d "$POSTGRES_CONTROLLER_ROOT/.recovery-docker.XXXXXXXX")
+  trap 'rm -rf -- "$recovery_config"' EXIT
+  jq -n --arg dir "$(dirname "$compose_plugin")" '{cliPluginsExtraDirs:[$dir]}' > "$recovery_config/config.json"
+  recovery_env=(env -i PATH="$PATH" HOME="$POSTGRES_CONTROLLER_HOME"
+    DOCKER_CONFIG="$recovery_config" DOCKER_HOST="$POSTGRES_LOCK_DOCKER_HOST"
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" COMPOSE_DISABLE_ENV_FILE=1)
+  recovery_plugin=$("${recovery_env[@]}" docker info --format '{{json .ClientInfo.Plugins}}' |
+    jq -er '[.[] | select(.Name == "compose") | .Path] | select(length == 1) | .[0]') || exit 1
+  [[ "$recovery_plugin" == "$compose_plugin" &&
+     $(sha256sum "$recovery_plugin" | awk '{print $1}') == "$compose_digest" ]] || {
+    echo 'Docker Compose plugin changed while preparing source recovery.' >&2
+    exit 1
+  }
+  recovered_exit=0
+  # Compose prefers process variables to --env-file. Pass only the guard's
+  # tooling and lock context. The guard verifies source authorization and
+  # uses appWasRunning to decide whether to restart the app.
+  "${recovery_env[@]}" \
+    NOOSPHERE_A2B_LOCK_FD="$NOOSPHERE_A2B_LOCK_FD" NOOSPHERE_A2B_LOCK_PATH="$NOOSPHERE_A2B_LOCK_PATH" \
+    "$POSTGRES_SWITCH_SCRIPT" \
+    --compose-file "$NOOSPHERE_HOME/docker-compose.yml" \
+    --env-file "$NOOSPHERE_HOME/.env" \
+    --db-container noosphere-openclaw-db \
+    --app-container noosphere-openclaw-app \
+    --backup-dir "$POSTGRES_BACKUP_DIR" || recovered_exit=$?
+  if (( recovered_exit == 0 )); then
+    echo 'Recovered PostgreSQL evidence unexpectedly returned success; refusing to continue in the same installer run.' >&2
+    exit 1
+  fi
+  exit "$recovered_exit"
+fi
+
+# Existing recovery owns the writer until it returns the operation lock.
+# Only gate new work on the optional host and its configuration.
+if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
+  need openclaw
+  case "${NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES-false}" in
+    true|false) ;;
+    *) echo 'NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES must be exactly true or false.' >&2; exit 1 ;;
+  esac
+  preflight_openclaw_config || exit 1
+fi
 
 # Detect whether prompts can be shown. In `curl | bash`, stdin is the
 # installer pipe, so use /dev/tty when a controlling terminal is available.
@@ -1853,7 +2009,7 @@ auto_detect_ip() {
   fi
 }
 
-# IP selection happens BEFORE any container operations
+# Choose the IP for the new installation or upgrade.
 if [ -z "${APP_URL:-}" ]; then
   if [ "$IS_INTERACTIVE" = true ]; then
     prompt_ip_selection
@@ -2041,10 +2197,8 @@ persist_runtime_env || exit 1
 
 new_install_required=false
 existing_switch_required=false
-postgres_evidence="$POSTGRES_BACKUP_DIR/noosphere_postgres_data.phase-a2b.json"
 incomplete_new_install=false
 incomplete_switch=false
-resume_recovered_switch=false
 postgres_transition_complete=false
 if [[ -f "$postgres_evidence" ]] &&
    jq -e '.mode == "new-install" and (.phase == "claim-created" or .phase == "provisioning")' \
@@ -2054,10 +2208,6 @@ fi
 if [[ -f "$postgres_evidence" ]] &&
    jq -e '.mode == "switch" and .phase != "complete"' "$postgres_evidence" >/dev/null 2>&1; then
   incomplete_switch=true
-fi
-if [[ -f "$postgres_evidence" ]] &&
-   jq -e '.mode == "switch" and .phase == "recovered"' "$postgres_evidence" >/dev/null 2>&1; then
-  resume_recovered_switch=true
 fi
 if [[ -f "$postgres_evidence" ]] &&
    jq -e '(.mode == "switch" or .mode == "new-install") and .phase == "complete"' \
@@ -2101,29 +2251,6 @@ else
     exit 1
   fi
   new_install_required=true
-fi
-
-# A durable recovered journal means the exact-source database, authorization
-# marker, and source-gated Compose file have already crossed the rollback
-# commit boundary. Let the guard verify and archive that state before this
-# installer publishes any candidate desired state. The guard deliberately
-# returns non-zero after recovery, so the operator must rerun from a fresh
-# transaction rather than continuing in the same invocation.
-if [[ "$resume_recovered_switch" == true ]]; then
-  echo 'Finalizing the verified PostgreSQL source recovery before publishing the candidate template...'
-  recovered_exit=0
-  "$POSTGRES_SWITCH_SCRIPT" \
-    --compose-file "$NOOSPHERE_HOME/docker-compose.yml" \
-    --env-file "$NOOSPHERE_HOME/.env" \
-    --db-container noosphere-openclaw-db \
-    --app-container noosphere-openclaw-app \
-    --backup-dir "$POSTGRES_BACKUP_DIR" \
-    --defer-app-restart || recovered_exit=$?
-  if (( recovered_exit == 0 )); then
-    echo 'Recovered PostgreSQL evidence unexpectedly returned success; refusing to continue in the same installer run.' >&2
-    exit 1
-  fi
-  exit "$recovered_exit"
 fi
 
 compose_target="$NOOSPHERE_HOME/docker-compose.yml"
@@ -2265,6 +2392,11 @@ services:
     command: ["node", "scripts/hybrid-worker.mjs"]
     container_name: noosphere-openclaw-hybrid-worker
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -2464,12 +2596,10 @@ if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
   write_credentials_json "$SECRETS_FILE" true false
 
   echo "Installing OpenClaw plugin: ${PLUGIN_SPEC}"
-  PLUGIN_INSTALL_ARGS=(plugins install "$PLUGIN_SPEC" --force)
-  if [[ "$PLUGIN_SPEC" == npm:* ]]; then
-    PLUGIN_INSTALL_ARGS+=(--pin)
-  fi
-  run_openclaw "${PLUGIN_INSTALL_ARGS[@]}"
+  install_openclaw_plugin
 
+  local hook_patch
+  hook_patch=$(openclaw_hook_patch)
   PATCH_FILE="$(mktemp)"
   cat > "$PATCH_FILE" <<JSON5
 {
@@ -2496,9 +2626,7 @@ if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
           recallInjectionPosition: "system-prepend",
           autoRecallTimeoutMs: 5000,
         },
-        hooks: {
-          allowPromptInjection: true,
-        },
+        $hook_patch
       },
     },
   },

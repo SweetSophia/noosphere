@@ -1949,7 +1949,7 @@ describe("OpenClaw Noosphere corpus supplement", () => {
 });
 
 describe("OpenClaw Noosphere client", () => {
-  it("refuses redirects before request bodies can reach another origin", async () => {
+  it("refuses redirects for authenticated requests and standalone health checks", async () => {
     let targetRequests = 0;
     let targetAuthorization: string | undefined;
     const targetBodies: Buffer[] = [];
@@ -2016,6 +2016,16 @@ describe("OpenClaw Noosphere client", () => {
       assert.equal(targetRequests, 0);
       assert.equal(targetAuthorization, undefined);
       assert.equal(Buffer.concat(targetBodies).byteLength, 0);
+
+      const standalone = {
+        baseUrl: `http://127.0.0.1:${redirectAddress.port}`,
+        apiKey: { source: "file", provider: "fixture", id: "/apiKey" },
+      };
+      const status = await buildNoosphereStatusReport(standalone, {});
+      const doctor = await buildNoosphereDoctorReport(standalone, {});
+      assert.equal(status.health?.ok, false);
+      assert.equal(doctor.checks.find((check) => check.id === "http.health")?.status, "fail");
+      assert.equal(targetRequests, 0);
     } finally {
       await Promise.all([close(redirectServer), close(targetServer)]);
     }
@@ -2359,12 +2369,15 @@ describe("OpenClaw Noosphere CLI helpers", () => {
   };
 
   it("prints an immutable checksum-verified installer flow", () => {
-    const commands = getVerifiedInstallerCommands();
+    const [recallWarning, legacyWarning, ...commands] = getVerifiedInstallerCommands();
+    assert.match(recallWarning, /^# .*autoRecall even if disabled/);
+    assert.match(recallWarning, /prompts and recent turns.*Noosphere/);
+    assert.match(legacyWarning, /^# .*allowPromptInjection.*--core-only/);
     const combined = commands.join("\n");
 
     assert.equal(commands.length, 13);
-    assert.match(combined, /cb067672a875ec168878cce689b3e64d06a724b5/);
-    assert.match(combined, /e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257/);
+    assert.match(combined, /ffee98fee15dea933ad23483d8a08f911bc271f0/);
+    assert.match(combined, /3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57/);
     assert.equal(commands[0], "(");
     assert.equal(commands[1], "  set -e");
     assert.match(commands[2], /mktemp -d/);
@@ -2372,10 +2385,10 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     assert.match(commands[7], /curl .* -o \"\$installer\"/);
     assert.match(commands[8], /curl .* -o \"\$backend\"/);
     assert.match(commands[9], /sha256sum -c -/);
-    assert.match(commands[10], /7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a.*sha256sum -c -/);
+    assert.match(commands[10], /4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac.*sha256sum -c -/);
     assert.equal(
       commands[11],
-      '  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw',
+      '  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw',
     );
     assert.equal(commands[12], ")");
     assert.doesNotMatch(combined, /\/master\/install-openclaw\.sh|install-openclaw\.sh \| bash/);
@@ -2394,6 +2407,53 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     assert.equal(report.checks.find((check) => check.id === "hooks.allowPromptInjection")?.status, "pass");
     assert.equal(report.checks.find((check) => check.id === "api.memoryStatus")?.status, "pass");
     assert.equal(report.checks.find((check) => check.id === "docker.manualCheck")?.status, "warn");
+  });
+
+  it("recognizes current OpenClaw hook grants and respects explicit denials", async () => {
+    for (const [hooks, expected] of [
+      [{ allowConversationAccess: true, allowPromptModification: true }, "pass"],
+      [{ allowConversationAccess: true }, "pass"],
+      [{ allowPromptModification: true }, "fail"],
+      [{ allowPromptModification: false, allowConversationAccess: true }, "fail"],
+      [{ allowPromptInjection: true, allowConversationAccess: false }, "fail"],
+    ] as const) {
+      const report = await buildNoosphereDoctorReport(rawConfig, {
+        plugins: { entries: { "noosphere-memory": { hooks } } },
+      }, { fetchImpl, client });
+      assert.equal(report.checks.find((check) => check.id === "hooks.allowPromptInjection")?.status, expected, JSON.stringify(hooks));
+    }
+  });
+
+  it("reports a host-owned SecretRef without reading it or falling back to another credential", async (t) => {
+    const previous = process.env.OPENCLAW_NOOSPHERE_API_KEY;
+    t.after(() => {
+      if (previous === undefined) delete process.env.OPENCLAW_NOOSPHERE_API_KEY;
+      else process.env.OPENCLAW_NOOSPHERE_API_KEY = previous;
+    });
+    process.env.OPENCLAW_NOOSPHERE_API_KEY = "synthetic-fallback";
+    const ref = { ...rawConfig, apiKey: { source: "file", provider: "private-fixture", id: "/apiKey" } };
+    let calls = 0;
+    const options = { fetchImpl, client: { async status() { calls++; return client.status(); } } };
+    const report = await buildNoosphereDoctorReport(ref, rootConfig, options);
+    const status = await buildNoosphereStatusReport(ref, rootConfig, options);
+    assert.equal(calls, 0);
+    assert.equal(report.ok, false);
+    assert.equal(status.ok, false);
+    assert.equal(status.health?.ok, true);
+    assert.equal(status.apiKeyConfigured, false);
+    assert.match(status.credentialIssue ?? "", /SecretRef/);
+    assert.match(report.checks.find((check) => check.id === "config.apiKey")?.message ?? "", /SecretRef/);
+    assert.doesNotMatch(JSON.stringify([report, status]), /private-fixture|synthetic-fallback/);
+    await assert.rejects(
+      buildNoosphereStatusReport({ ...ref, baseUrl: "http://example.org" }, rootConfig, options),
+      /HTTPS/,
+    );
+  });
+
+  it("does not demand hook permissions when local auto-recall is off and the DB enables it", async () => {
+    const report = await buildNoosphereDoctorReport({ ...rawConfig, autoRecall: false }, {}, { fetchImpl, client });
+    assert.equal(report.ok, true);
+    assert.equal(report.checks.find((check) => check.id === "hooks.allowPromptInjection")?.status, "warn");
   });
 
   it("flags missing prompt-injection permission as a doctor failure", async () => {

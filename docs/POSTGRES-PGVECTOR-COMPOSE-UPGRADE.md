@@ -1,12 +1,10 @@
 # PostgreSQL pgvector Compose upgrade
 
-> **1.15.3 is published.** The coordinated release exists at
-> [`v1.15.3`](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
-> with all six installer assets, the `ghcr.io/sweetsophia/noosphere:1.15.3`
-> image (`linux/amd64` and `linux/arm64`), and the five `1.15.3` npm packages.
-> The version-bound commands below are release-bound and may run now.
-> Production activation remains a separate step and requires its own
-> authorization.
+> **1.15.4 release candidate.** Wait for the
+> [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+> and all six installer assets before using the 1.15.4 commands below.
+> For a current installation, follow the
+> [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
 This runbook covers Noosphere Phase A2b: switching an existing PostgreSQL 16.14 Alpine volume to Noosphere's rehearsed PostgreSQL + pgvector image. It changes only the database image. It does **not** run `CREATE EXTENSION vector`, change the application schema, or enable hybrid retrieval.
 
@@ -41,22 +39,36 @@ and marker; it is not a public image override or a persisted environment flag.
 9. atomically promotes the candidate Compose image only after online verification; and
 10. writes a durable phase journal bound to the source, candidate, data and authorization volume fingerprints, backup, and integrity evidence.
 
-An interruption before the durable `complete` phase is recovered to the exact source on the next invocation. Recovery atomically replaces the candidate marker with exact-source authorization and restores a source-staged Compose gate before any writer can restart. The restored source remains restartable, while ordinary candidate Compose rejects the source marker and cannot reuse incomplete authorization. A direct guard invocation restarts the app only after source rollback and every rollback invariant pass; an inherited installer transaction uses `--defer-app-restart` and keeps the writer stopped so the installer alone controls the next start. If rollback cannot be verified, all managed writers remain stopped and the journal path is printed for manual recovery. After `complete`, the guard never rolls back legitimate new application writes.
+An interruption before the durable `complete` phase is recovered to the exact source on the next invocation. Recovery atomically replaces the candidate marker with exact-source authorization and restores a source-staged Compose gate before any writer can restart. The restored source remains restartable, while ordinary candidate Compose rejects the source marker and cannot reuse incomplete authorization. Controller-managed upgrades use `--defer-app-restart` and keep the writer stopped until the controller authorizes it. For a legacy `recovered` journal without controller state, the installer lets the guard restore a previously running source app after verification. If rollback cannot be verified, all managed writers remain stopped and the journal path is printed for manual recovery. After `complete`, the guard never rolls back legitimate new application writes.
 
 Docker administrator access is an explicit trust boundary. The lock serializes this guard and installer, and consumer checks detect competing containers, but a privileged administrator can bypass both. Do not run independent Docker or Compose mutations during the maintenance transaction.
 
 ## OpenClaw installer deployments
 
 Install and upgrade through the same command, but only after the coordinated
-[`v1.15.3` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
+[`v1.15.4` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
 exists with all six installer assets. Source merge alone does not publish them:
+
+Review [OpenClaw permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
+before running the installer. If the host requires consent and you approve
+the selected package, add `export NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true`
+inside the subshell just before the final command. This grants consent for
+one installation.
+
+**Selecting OpenClaw resets `autoRecall: false` to `true`.** With hook
+access, prompts and recent turns can reach Noosphere after restart. A
+fetched or cached disabled server setting suppresses recall. If the lookup
+fails without a cached setting, the plugin uses its local configuration.
+Current hosts keep their hook grants. Legacy-only hosts also get
+`allowPromptInjection: true`. To prevent automatic queries, replace
+`--with openclaw` with `--core-only` and keep `autoRecall: false` locally.
 
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
-# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
+# Installer commit: ffee98fee15dea933ad23483d8a08f911bc271f0
+# Expected SHA-256: 3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -64,11 +76,11 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
 
@@ -132,7 +144,48 @@ If `cmp` or `git diff` fails, stop. A verified recovery intentionally leaves a s
 
 The authorization volume contains only the pinned source/candidate image digests used by the startup gates. The guard publishes both marker files as root-owned mode `0644`: they remain immutable to the non-root application while UID 1001 can read the writer marker through the read-only volume mount. A resumed legacy `recovered` journal atomically republishes its exact-source markers before restarting the writer. If that historical journal predates the authorization fingerprint field, the guard accepts only the exact run/data/image-labeled local volume with exact source marker bytes, then durably binds its current fingerprint before stopping a writer. Treat a symlink, non-regular file, any other owner or mode, an owner-writable consumer mount, mismatched ownership labels, or unexpected marker content as a failed authorization boundary.
 
-The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`, then either restarts and verifies the source app for a direct guard invocation or proves it remains stopped for an inherited installer transaction. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. If interrupted after either the recovered checkpoint or the direct source-writer restart, the next invocation re-verifies the exact source and safely finishes recovery.
+Legacy recovery uses the saved Compose file and `.env` for application
+settings. Port, bind address, and image overrides for the next upgrade do
+not apply during rollback. When replaying a durable `recovered` checkpoint
+for an originally stopped app, the legacy guard preserves the verified
+source writer marker if present and leaves it absent otherwise. The first
+rollback can publish that marker even if the app remains stopped.
+Controller-owned recovery keeps its separate deferred writer policy.
+
+For a **legacy recovery with no controller state**, wait for the guard to
+report a verified rollback and archive the journal. If the source app was
+intentionally stopped, confirm the verified source writer authorization
+before resuming it. If authorization is absent, leave it stopped and rerun
+the guarded installer for the next transition. Never create a marker by hand.
+
+**Guided installations only.** Use the original `NOOSPHERE_HOME` on the same
+Docker engine, from a shell without upgrade overrides. For a checkout,
+use the original guard's exact `--compose-file` and `--env-file` paths
+instead of the guided paths below. Check PostgreSQL and Redis health
+first. If Redis is stopped, start only `redis` with `up -d --no-deps redis`
+using those same paths and wait for it to become healthy. Do not start
+the app if either service is unhealthy. Skip dependencies so Compose
+cannot run `init` and apply migrations during recovery.
+
+```bash
+(
+  set -e
+  cd "${NOOSPHERE_HOME:-$HOME/.noosphere}"
+  docker compose --env-file .env -f docker-compose.yml ps db redis
+  for service in db redis; do
+    id=$(docker compose --env-file .env -f docker-compose.yml ps -q "$service")
+    test -n "$id" && test "$(docker container inspect -f '{{.State.Health.Status}}' "$id")" = healthy || exit 1
+  done
+  docker compose --env-file .env -f docker-compose.yml up -d --no-deps app
+  docker compose --env-file .env -f docker-compose.yml ps app
+)
+```
+
+Verify the app is healthy and its saved URL responds at `/api/health`
+before starting a new upgrade. That endpoint checks PostgreSQL only.
+Confirm Redis health separately.
+
+The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`. With no controller state, the installer asks the guard to restart and verify the source app if the journal records that it was running. If the journal records a stopped app, the installer leaves it stopped and refuses to proceed if a writer is now running. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. A retry after interruption re-verifies the exact source before finishing recovery.
 
 Recovery deliberately leaves the live Compose file staged for the exact source and its authorization marker. If the installer was interrupted after the durable `recovered` checkpoint, its next invocation first verifies and archives that source state without overwriting the source gate, exits non-zero, and asks for one more rerun. Before a fresh transaction, republish the already-verified target candidate template while leaving the recovered source container running. The following installer invocation does this automatically. In a repository checkout, verify the archived recovery evidence, then restore only the target template and rerun the guard:
 

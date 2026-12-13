@@ -7,7 +7,7 @@ BACKEND_URL='https://raw.githubusercontent.com/SweetSophia/noosphere/d0cef60aad8
 BACKEND_SHA256='04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952'
 # Source checkouts bind their sibling separately from the published remote pair.
 # Packaging synchronizes both pins to the coordinated release backend.
-SOURCE_BACKEND_SHA256='7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a'
+SOURCE_BACKEND_SHA256='4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac'
 HERMES_BUNDLE_URL='https://github.com/SweetSophia/noosphere/releases/download/v1.15.0/hermes-noosphere-memory-1.15.0.tar.gz'
 HERMES_BUNDLE_SHA256='3bee19d869243250eb5aec6a4b9211b1c68bd39685c87e7106546aa6b24cedd7'
 SCRIPT_PATH="${BASH_SOURCE[0]:-}"
@@ -99,10 +99,24 @@ has_integration() {
   esac
 }
 
+describe_openclaw_recall() {
+  echo '  OpenClaw enables autoRecall even if previously disabled. With hook access, prompts and recent turns can be sent to Noosphere.'
+  if [[ "$backend_mode" == custom ]]; then
+    echo '  Review the custom backend for hook changes including allowPromptInjection. To skip OpenClaw, use --core-only.'
+  elif [[ "$backend_mode" == remote && "$BACKEND_SHA256" != "$SOURCE_BACKEND_SHA256" ]]; then
+    echo '  The older standalone fallback sets allowPromptInjection on every host. Newer hosts may reject it after core setup. Decline OpenClaw or use --core-only.'
+  else
+    echo '  Legacy-only hosts also grant allowPromptInjection. To keep OpenClaw settings, decline OpenClaw or use --core-only.'
+  fi
+}
+
 prompt_detected_integrations() {
   local label command_name integration answer
   while IFS='|' read -r label command_name integration; do
     command -v "$command_name" >/dev/null 2>&1 || continue
+    if [[ "$integration" == openclaw ]]; then
+      describe_openclaw_recall >&2
+    fi
     answer=''
     read_prompt "Configure Noosphere for detected ${label}? [Y/n]: " answer || answer='n'
     case "${answer:-Y}" in
@@ -200,6 +214,15 @@ while (($# > 0)); do
   esac
 done
 
+# Bind the choice before prompting. Never downgrade to the older remote
+# backend if the reviewed sibling disappears while awaiting input.
+backend_mode=remote
+if [[ -n "${NOOSPHERE_BACKEND_PATH:-}" ]]; then
+  backend_mode=custom
+elif [[ -n "$SCRIPT_DIR" && ( -e "$SCRIPT_DIR/install-openclaw.sh" || -L "$SCRIPT_DIR/install-openclaw.sh" ) ]]; then
+  backend_mode=sibling
+fi
+readonly backend_mode
 if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/VERSION" && -f "$SCRIPT_DIR/install-openclaw.sh" ]]; then
   SOURCE_CHECKOUT=true
 else
@@ -286,6 +309,9 @@ printf '  Runtime:   %s\n' "$NOOSPHERE_HOME"
 printf '  Image:     %s\n' "$effective_image"
 printf '  Mode:      %s\n' "$lifecycle_mode"
 printf '  Agents:    %s\n' "${INTEGRATIONS:-none}"
+if has_integration openclaw; then
+  describe_openclaw_recall
+fi
 printf '  Secrets:   %s\n' "$NOOSPHERE_CREDENTIALS_FILE"
 
 if [[ "$DRY_RUN" == true ]]; then
@@ -302,7 +328,7 @@ work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
 backend=''
 expected_backend_sha=$BACKEND_SHA256
-if [[ -n "${NOOSPHERE_BACKEND_PATH:-}" ]]; then
+if [[ "$backend_mode" == custom ]]; then
   backend=$NOOSPHERE_BACKEND_PATH
   expected_backend_sha="${NOOSPHERE_BACKEND_OVERRIDE_SHA256:-}"
   [[ -f "$backend" && ! -L "$backend" ]] || {
@@ -313,8 +339,12 @@ if [[ -n "${NOOSPHERE_BACKEND_PATH:-}" ]]; then
     echo 'NOOSPHERE_BACKEND_PATH requires NOOSPHERE_BACKEND_OVERRIDE_SHA256.' >&2
     exit 1
   }
-elif [[ -f "$SCRIPT_DIR/install-openclaw.sh" ]]; then
+elif [[ "$backend_mode" == sibling ]]; then
   backend="$SCRIPT_DIR/install-openclaw.sh"
+  [[ -f "$backend" && ! -L "$backend" ]] || {
+    echo 'Selected installer sibling is missing or unsafe. Restore the verified pair and retry.' >&2
+    exit 1
+  }
   expected_backend_sha=$SOURCE_BACKEND_SHA256
 else
   backend="$work_dir/install-openclaw.sh"

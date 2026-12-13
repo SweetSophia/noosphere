@@ -14,11 +14,11 @@ const verifyRemoteArtifacts = process.argv.includes("--verify-remote");
 const verifyReleaseArtifacts = process.argv.includes("--verify-release-assets");
 const verifyReleaseFiles = process.argv.includes("--verify-release-files");
 const releaseRoot = resolve(process.cwd());
-const immutableHelperRef = "9da4af0a7b2275aa91eecd102095e0e470bbb0e3";
-const guidedInstallerRef = "cb067672a875ec168878cce689b3e64d06a724b5";
-const guidedInstallerSha256 = "e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257";
-const guidedBackendRef = "cb067672a875ec168878cce689b3e64d06a724b5";
-const guidedBackendSha256 = "7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a";
+const immutableHelperRef = "62b14120b89e11d901f164f3cf87a0e45e71326c";
+const guidedInstallerRef = "ffee98fee15dea933ad23483d8a08f911bc271f0";
+const guidedInstallerSha256 = "3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57";
+const guidedBackendRef = "ffee98fee15dea933ad23483d8a08f911bc271f0";
+const guidedBackendSha256 = "4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac";
 const publishedFallbackRef = "d0cef60aad8a0f5dea8ed4d2dc2e6f93629dab29";
 const publishedFallbackSha256 = "04a3cd17d75542dca48b0f4bdd7cc7cffa926629b192c0e79bea91d2e44b2952";
 const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noosphere";
@@ -583,8 +583,7 @@ expect(
     !applicationDockerfile.includes("/app/scripts ./scripts"),
   "the production image must carry only the Phase B worker runtime scripts, not the repository script tree",
 );
-for (const composePath of ["docker-compose.yml", "docker-compose.noosphere.yml"]) {
-  const compose = read(composePath);
+function checkWorkerLogging(composePath, compose) {
   const workerBlock = composeServiceBlock(compose, "hybrid-worker");
   // A missing service and a missing cap are different failures: the first
   // means the worker was renamed or dropped, the second means the cap was
@@ -600,10 +599,15 @@ for (const composePath of ["docker-compose.yml", "docker-compose.noosphere.yml"]
       composePath + " must cap the hybrid worker's json-file diagnostics",
     );
   }
+}
+checkWorkerLogging("install-openclaw.sh", installer);
+for (const composePath of ["docker-compose.yml", "docker-compose.noosphere.yml"]) {
+  const compose = read(composePath);
+  checkWorkerLogging(composePath, compose);
   expect(
     compose.includes("hybrid-worker:") &&
       compose.includes('profiles: ["hybrid"]') &&
-    compose.includes("noosphere_hybrid_worker_login:") &&
+      compose.includes("noosphere_hybrid_worker_login:") &&
       compose.includes("export NOOSPHERE_HYBRID_ADMIN_DATABASE_URL=") &&
       compose.includes("export NOOSPHERE_HYBRID_WORKER_DATABASE_URL=") &&
       compose.includes("NOOSPHERE_HYBRID_PROVIDER_CONFIG_B64") &&
@@ -711,7 +715,7 @@ const installerLockReacquisition = transitionRoute.indexOf(
 );
 const controllerCompletion = transitionRoute.indexOf("controller_transition_completed=true");
 const newInstallBlock = transitionRoute.indexOf('if [[ "$new_install_required" == true ]]');
-const recoveredSwitchResume = installer.indexOf('if [[ "$resume_recovered_switch" == true ]]');
+const recoveredSwitchResume = installer.indexOf('.mode == "switch" and .phase == "recovered"');
 const composeTemplatePublish = installer.indexOf('cat > "$compose_target"');
 expect(
   transitionRouteMatch !== null &&
@@ -834,11 +838,14 @@ expect(
   "existing-volume transitions must provision released v1.11 database roles with the candidate role-only helper before controller preparation",
 );
 expect(
-  recoveredSwitchResume >= 0 &&
+  recoveredSwitchResume > earlyControllerReconciliation &&
+    installer.indexOf('exit "$recovered_exit"') > recoveredSwitchResume &&
+    installer.indexOf("  need openclaw", installerMain) > installer.indexOf('exit "$recovered_exit"') &&
+    firstRuntimeSecretWrite > recoveredSwitchResume &&
     composeTemplatePublish > recoveredSwitchResume &&
     installer.includes("Finalizing the verified PostgreSQL source recovery") &&
-    installer.includes('exit "$recovered_exit"'),
-  "install-openclaw.sh must finalize durable source recovery before publishing the candidate Compose template",
+    installer.includes('--backup-dir "$POSTGRES_BACKUP_DIR" || recovered_exit=$?'),
+  "install-openclaw.sh must finalize durable source recovery before OpenClaw checks and configuration changes",
 );
 expect(
   prepareNewInstall >= 0 && finalizeNewInstall > prepareNewInstall,
@@ -978,8 +985,8 @@ function verifiedInstallerBlocks(text, invocation) {
     if (line !== "(" || !verifiedDownloadPrelude.every((expected, index) => lines[start + index] === expected)) return false;
     const end = lines.indexOf(")", start + verifiedDownloadPrelude.length);
     const body = lines.slice(start + verifiedDownloadPrelude.length, end);
-    return end >= 0 && (invocation ? body[0] === invocation : body[0]?.includes('bash "$installer"')) &&
-      body.slice(1).every((command) => /^openclaw noosphere (doctor|status)$/.test(command));
+    return end >= 0 && body.length === 1 &&
+      (invocation ? body[0] === invocation : body[0].includes('bash "$installer"'));
   }).length;
 }
 
@@ -1004,7 +1011,7 @@ for (const relativePath of [
   );
   expect(
     !/^\s*\)\n\s*openclaw noosphere (?:doctor|status)$/m.test(text),
-    `${relativePath} must keep immediate post-install checks inside the fail-fast installer subshell`,
+    `${relativePath} must keep optional OpenClaw diagnostics separate from the installer command`,
   );
   expect(
     !text.includes("noosphere/master/install-openclaw.sh") &&

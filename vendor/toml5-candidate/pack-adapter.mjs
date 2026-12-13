@@ -19,12 +19,13 @@ assert.ok(output !== source && !output.startsWith(`${source}${path.sep}`), "Outp
 const temporary = await fs.mkdtemp(path.join(output, ".pack-adapter-"));
 const stage = path.join(temporary, "adapter");
 const npm = await fs.realpath(process.env.npm_execpath || execFileSync("which", ["npm"], { encoding: "utf8" }).trim());
-const clientName = "@sweetsophia/noosphere-client";
 const manifest = JSON.parse(await fs.readFile(path.join(source, "package.json"), "utf8"));
-assert.ok([
+const openclaw = manifest.name === "@sweetsophia/openclaw-noosphere-memory";
+assert.ok(openclaw || [
   "@sweetsophia/opencode-noosphere-memory",
   "@sweetsophia/kilocode-noosphere-memory",
-].includes(manifest.name), "Only the two TOML candidate adapters are supported");
+].includes(manifest.name), "Unsupported Noosphere adapter");
+const clientName = openclaw ? "@sweetsophia/noosphere-injected-memory" : "@sweetsophia/noosphere-client";
 assert.match(manifest.dependencies?.[clientName] ?? "", /^file:/, "Keep the source client dependency local");
 assert.deepEqual(manifest.bundledDependencies, [clientName], "Unexpected bundled dependency set");
 assert.ok(Array.isArray(manifest.files), "Adapter must declare its shipped files");
@@ -74,6 +75,7 @@ for (const name of await fs.readdir(source)) {
 const installedClient = await fs.realpath(path.join(source, "node_modules", clientName));
 const clientManifest = JSON.parse(await fs.readFile(path.join(installedClient, "package.json"), "utf8"));
 assert.equal(clientManifest.name, clientName);
+if (openclaw) assert.equal(clientManifest.version, manifest.version, "OpenClaw and its bundled helper must ship together");
 assert.equal(typeof clientManifest.version, "string");
 assert.match(clientManifest.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/);
 // npm decides the client's publishable members; never recursively copy its tree.
@@ -95,7 +97,7 @@ manifest.dependencies[clientName] = clientManifest.version;
 // Keep the frozen TOML reconstruction byte-compatible. Active releases stage
 // the plugin with its matching SDK so npm cannot hoist a second, unpatched SDK.
 // The source override only governs the builder. Consumers need real edges.
-if (!/^1\.15\.0-noosphere\.toml\.[12]$/.test(manifest.version)) {
+if (!openclaw && !/^1\.15\.0-noosphere\.toml\.[12]$/.test(manifest.version)) {
   const host = manifest.name === "@sweetsophia/opencode-noosphere-memory" ? "opencode" : "kilocode";
   const scope = host === "opencode" ? "@opencode-ai" : "@kilocode";
   const sdkName = `${scope}/sdk`;

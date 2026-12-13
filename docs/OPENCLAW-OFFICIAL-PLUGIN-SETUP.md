@@ -1,12 +1,10 @@
 # OpenClaw Noosphere Official Plugin Setup
 
-> **1.15.3 is published.** The coordinated release exists at
-> [`v1.15.3`](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
-> with all six installer assets, the `ghcr.io/sweetsophia/noosphere:1.15.3`
-> image (`linux/amd64` and `linux/arm64`), and the five `1.15.3` npm packages.
-> The version-bound commands below are release-bound and may run now.
-> Production activation remains a separate step and requires its own
-> authorization.
+> **1.15.4 release candidate.** Wait for the
+> [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+> and all six installer assets before using the 1.15.4 commands below.
+> For a current installation, follow the
+> [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
 This guide documents the official OpenClaw-facing Noosphere install path: a local Noosphere Docker Compose runtime plus the `noosphere-memory` OpenClaw plugin.
 
@@ -49,28 +47,52 @@ flock --version
 
 ## Quick install
 
-Before running any pinned `1.15.3` installer command on this page, confirm that
-the coordinated [`v1.15.3` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
+Before running any pinned `1.15.4` installer command on this page, confirm that
+the coordinated [`v1.15.4` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
 exists with all six installer assets. Source merge alone does not publish the
 image, package, or release assets.
 
-Use the guided launcher, selecting OpenClaw explicitly:
+### Review OpenClaw permissions
 
-Use the [verified two-file download](INSTALLATION.md#auditable-download) below before running the installer. Add `--with openclaw` to its final invocation.
+On OpenClaw 2026.11.10 a fresh plugin installation or reinstall can require
+[capability consent](https://docs.openclaw.ai/cli/plugins). Review the pinned
+package and its source first. If you accept its capabilities, set
+`export NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true` inside the subshell
+below, before the final command. This adds `--accept-capabilities` only to
+that plugin install. Leave it unset for hosts that lack the flag or when
+you want OpenClaw to enforce existing approvals. The core app may already
+be running if OpenClaw declines the plugin install.
+
+Automatic recall also needs [conversation hook permissions](#conversation-hook-permissions).
+
+**Selecting OpenClaw resets `autoRecall: false` to `true`.** With hook
+access, prompts and recent turns can reach Noosphere after restart. A
+fetched or cached disabled server setting suppresses recall. If the lookup
+fails without a cached setting, the plugin uses its local configuration.
+Current hosts keep their hook grants. Legacy-only hosts also get
+`allowPromptInjection: true`. To prevent automatic queries, replace
+`--with openclaw` with `--core-only` and keep `autoRecall: false` locally.
+
+The installer resumes interrupted PostgreSQL transitions first, then checks
+the OpenClaw configuration before starting a new upgrade. If validation rejects
+the old hook setting,
+remove only `plugins.entries.noosphere-memory.hooks.allowPromptInjection`,
+keep the other grants intact and run `openclaw config validate` before retrying.
+Older hosts without JSON validation need a manual configuration check.
 
 The launcher stores generated credentials in protected files and reports only
 their paths. For a download-first checksum verification, see
 [Installing Noosphere](INSTALLATION.md#auditable-download).
 
-The checksum-verifying download form below runs the same guided `1.15.3`
+The checksum-verifying download form below runs the same guided `1.15.4`
 launcher non-interactively for OpenClaw:
 
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
-# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
+# Installer commit: ffee98fee15dea933ad23483d8a08f911bc271f0
+# Expected SHA-256: 3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -78,11 +100,11 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
 
@@ -101,7 +123,7 @@ The installer:
 10. Finalizes new-install provenance before starting Noosphere (or validates completed switch evidence), then runs full deployment verification.
 11. Writes `~/.openclaw/secrets/noosphere-memory.json`.
 12. Installs or updates `noosphere-memory` in OpenClaw.
-13. Patches OpenClaw config with the Noosphere base URL, API key secret reference, and `hooks.allowPromptInjection: true`.
+13. Patches OpenClaw config with the Noosphere base URL, API key secret reference and recall settings. Current hosts keep their existing hook permissions.
 14. Restarts OpenClaw Gateway when available.
 
 > **Note:** The installer can still prompt when run through `curl | bash` by reading from `/dev/tty` if a controlling terminal is available. The interactive IP prompt is skipped when `APP_URL` is set, or when no interactive terminal is available (for example CI/cron/background automation). In non-interactive mode, the script auto-detects the best available IP (Tailscale > localhost). Set `APP_URL` beforehand to force a specific address in any mode.
@@ -114,16 +136,29 @@ Bootstrap completed successfully.
 Installing OpenClaw plugin: ...
 ```
 
-By default, the plugin line ends with `npm:@sweetsophia/openclaw-noosphere-memory@1.15.3`; it differs only when `NOOSPHERE_PLUGIN_SPEC` is overridden.
+By default, the plugin line ends with `npm:@sweetsophia/openclaw-noosphere-memory@1.15.4`; it differs only when `NOOSPHERE_PLUGIN_SPEC` is overridden.
 
-Verify after install. Use the exact Noosphere URL printed by the installer, or the `APP_URL` value you supplied, for the health check. For a default localhost install:
+### Verify the installation
+
+Use the Noosphere URL printed by the installer for the health check. These
+commands assume the default local URL.
 
 ```bash
 curl -fsS http://127.0.0.1:6578/api/health
-openclaw noosphere doctor
-openclaw noosphere status
+openclaw secrets audit
 openclaw plugins inspect noosphere-memory --runtime --json
 ```
+
+Check the gateway logs for successful plugin startup. Runtime inspection
+can list only CLI commands until the gateway resolves the secret.
+
+Run `openclaw noosphere doctor` and `openclaw noosphere status` separately
+from the installer. Both can exit with status 1 after a successful install.
+The guided plugin uses a scoped WRITE key. Authenticated status checks require
+ADMIN and can fail even when save and recall work. On OpenClaw 2026.11.10 the
+standalone CLI can also receive an unresolved SecretRef. In that case the
+diagnostics check public health only and report the missing credential.
+Keep the bootstrap credential out of the plugin.
 
 ## Installer options
 
@@ -134,7 +169,7 @@ Set these environment variables before running the installer when you need non-d
 | `NOOSPHERE_HOME` | `~/.noosphere` | Runtime directory for Compose files and `.env`. |
 | `NOOSPHERE_CREDENTIALS_FILE` | `${NOOSPHERE_HOME}/credentials.json` | Protected installer credentials. In the next installer release, relative host paths resolve from the launch directory. |
 | `NOOSPHERE_PORT` | `6578` | Localhost port exposed by the app. |
-| `NOOSPHERE_VERSION` | `1.15.3` (or persisted value on rerun) | GHCR image tag. |
+| `NOOSPHERE_VERSION` | `1.15.4` (or persisted value on rerun) | GHCR image tag. |
 | `NOOSPHERE_IMAGE` | `ghcr.io/sweetsophia/noosphere:${NOOSPHERE_VERSION}` | Full image reference override. |
 | `REDIS_URL` | `redis://redis:6379` | Redis connection string used inside Compose. Leave default for the bundled Redis service. |
 | `PG_POOL_MAX` | `20` | Maximum application PostgreSQL pool size. |
@@ -147,17 +182,19 @@ Set these environment variables before running the installer when you need non-d
 | `NOOSPHERE_FORCE_ADMIN` | `false` | Forwarded into the generated `.env`; set to `true` to re-assert the ADMIN role on the existing bootstrap admin account without rotating its password. |
 | `NOOSPHERE_BOOTSTRAP_FULL_ACCESS` | `false` in direct Compose. Guided init defaults to `true` for a new bootstrap key and `false` when reusing the persisted key. | Gives a newly inserted dedicated ADMIN bootstrap key literal `*` scope. Existing key grants and principal bindings are preserved. For override and reuse rules, see [explicit bootstrap full access](INSTALLATION.md#explicit-bootstrap-full-access). |
 | `NOOSPHERE_BOOTSTRAP_SECRETS_FILE` | `/tmp/noosphere-bootstrap-secrets/secrets.json` | Container path where bootstrap writes any auto-generated admin/API credentials with mode `0600` inside a `0700` parent directory; logs include only this path, not the secret values. Use `/app/uploads/bootstrap-secrets/secrets.json` to persist the file in the uploads volume. Paths directly under shared directories such as `/tmp` or `/app/uploads` are rejected. |
-| `NOOSPHERE_PLUGIN_SPEC` | `npm:@sweetsophia/openclaw-noosphere-memory@1.15.3` (published 1.15.3 package) | Plugin install spec. Useful for testing local tarballs. |
+| `NOOSPHERE_PLUGIN_SPEC` | `npm:@sweetsophia/openclaw-noosphere-memory@1.15.4` | Plugin install spec. Useful for testing local tarballs. |
+| `NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES` | `false` | Set to `true` for one run only after reviewing the selected plugin and its capabilities. |
 | `OPENCLAW_SECRETS_DIR` | `~/.openclaw/secrets` | OpenClaw secret directory. |
 | `NOOSPHERE_SECRETS_FILE` | `${OPENCLAW_SECRETS_DIR}/noosphere-memory.json` | Secret file written by installer. |
 | `NOOSPHERE_SECRET_PROVIDER_ID` | `noosphere-memory` | OpenClaw secret provider ID used in config. |
 
-By default the installer enables Noosphere auto-recall for all OpenClaw agents and chat types (`autoRecall: true`, `hooks.allowPromptInjection: true`, no agent/chat allowlist). Restrict or disable this after install if you do not want global prompt injection.
+The installer sets `autoRecall: true` without an agent or chat allowlist.
+Restrict the scope before enabling conversation hooks.
 
 Example using a pinned image tag and custom port:
 
 ```bash
-NOOSPHERE_VERSION=1.15.3 \
+NOOSPHERE_VERSION=1.15.4 \
 NOOSPHERE_PORT=6678 \
 APP_URL=http://127.0.0.1:6678 \
 bash install-openclaw.sh
@@ -180,7 +217,7 @@ Command behavior:
 | Command | Behavior |
 | --- | --- |
 | `status` | Checks `/api/health` and authenticated `/api/memory/status`. Exits non-zero if the integration is unusable. |
-| `doctor` | Audits base URL, API key, auto-recall config, `allowPromptInjection`, Noosphere health, memory status, and DB auto-recall setting. |
+| `doctor` | Checks the base URL, credential availability, recall settings, hook permissions and health. Checks memory status and DB settings when authenticated. |
 | `logs [service]` | Prints the Docker Compose logs command to run manually. It does not execute Docker from the plugin. |
 | `setup` | Prints the recommended installer command. |
 | `upgrade` | Prints the recommended upgrade flow. |
@@ -248,13 +285,15 @@ These manual start commands are for a new database volume. Before upgrading an e
 
 ## Manual OpenClaw plugin install
 
-Install the plugin package:
+Review the package first. If OpenClaw requests capability consent, repeat
+the command with `--accept-capabilities` only if you approve the request.
 
 ```bash
-openclaw plugins install npm:@sweetsophia/openclaw-noosphere-memory@1.15.3 --pin
+openclaw plugins install npm:@sweetsophia/openclaw-noosphere-memory@1.15.4 --pin
 ```
 
-Create an OpenClaw secret file. Use an ADMIN-scoped Noosphere API key when you want `openclaw noosphere doctor` and `openclaw noosphere status` to pass; READ/WRITE-only keys can still work for narrower recall/save tools but will fail authenticated status checks. Do not paste real API keys into shared docs or commits:
+Create a secret file for a dedicated WRITE key. Keep real API keys out of
+shared documents and commits.
 
 ```bash
 mkdir -p ~/.openclaw/secrets
@@ -296,9 +335,6 @@ cat > /tmp/noosphere-openclaw-patch.json5 <<'JSON5'
           recallInjectionPosition: "system-prepend",
           autoRecallTimeoutMs: 5000,
         },
-        hooks: {
-          allowPromptInjection: true,
-        },
       },
     },
   },
@@ -308,12 +344,8 @@ openclaw config patch --file /tmp/noosphere-openclaw-patch.json5
 openclaw gateway restart
 ```
 
-Verify:
-
-```bash
-openclaw noosphere doctor
-openclaw noosphere status
-```
+Follow the [post-install checks](#verify-the-installation). Keep the scoped
+key in place even if the standalone CLI cannot authenticate.
 
 ## Plugin configuration fields
 
@@ -345,7 +377,22 @@ value used by the plugin when no config is supplied. "Installer value" is what
 | `statelessSessionPatterns` | `[]` | unset | Glob patterns for stateless sessions. |
 | `skipStatelessSessions` | `true` | default | Skip sessions matching stateless patterns. |
 
-Important hook setting:
+### Conversation hook permissions
+
+OpenClaw 2026.11.10 uses [separate settings for conversation access and prompt
+changes](https://docs.openclaw.ai/plugins/hooks). Only add the following
+permissions under the plugin entry if this plugin may read raw conversation
+content and modify prompts. Keep them unset for explicit tools alone.
+Remove the obsolete `allowPromptInjection` field on hosts that reject it.
+On older hosts that advertise only `allowPromptInjection`, the installer
+retains the legacy setting. If the schema is unavailable it leaves permissions
+unchanged.
+
+For manual installation on those legacy hosts only, opt in by setting
+`plugins.entries.noosphere-memory.hooks.allowPromptInjection` to `true`.
+The corresponding field inside the `noosphere-memory` entry is
+`"hooks": { "allowPromptInjection": true }`. Preserve other existing hook
+settings. Use the following example only on hosts with separate permissions.
 
 ```json
 {
@@ -353,7 +400,8 @@ Important hook setting:
     "entries": {
       "noosphere-memory": {
         "hooks": {
-          "allowPromptInjection": true
+          "allowConversationAccess": true,
+          "allowPromptModification": true
         }
       }
     }
@@ -361,8 +409,9 @@ Important hook setting:
 }
 ```
 
-Without `hooks.allowPromptInjection: true`, tools still work, but auto-recall and
-memory capture instructions are not injected into prompts.
+Check `typedHooks` in `openclaw plugins inspect noosphere-memory --runtime --json`
+for `before_prompt_build`. Without it, automatic recall and memory capture
+instructions cannot run.
 
 ## Security model
 
@@ -376,11 +425,12 @@ memory capture instructions are not injected into prompts.
 - **`noosphere_save` creates draft candidates only**. It never auto-publishes curated knowledge.
 - **Release tags are coordinated by surface**. Use `v-openclaw-*` for both `@sweetsophia/noosphere-injected-memory` (published first) and `@sweetsophia/openclaw-noosphere-memory`, `v-opencode-*` for `@sweetsophia/opencode-noosphere-memory`, and `v-kilocode-*` for `@sweetsophia/kilocode-noosphere-memory`.
 - **Injected-memory stripping remains bundled for consumers**. `@sweetsophia/noosphere-injected-memory` is published and integrity-read back before OpenClaw, but the OpenClaw package still bundles it so users do not need a separate install.
-- **Prompt injection is explicit but broad by default in the installer**. OpenClaw requires `hooks.allowPromptInjection: true` before plugin hook text can enter the prompt; the installer enables it with no `enabledAgents` or `allowedChatTypes` allowlist.
+- **Conversation access is sensitive.** Restrict agents and chats before granting it.
 
 ## Restricting auto-recall scope
 
-The installer opts all agents/chats into Noosphere auto-recall. To limit injection, patch the plugin config with `enabledAgents` and/or `allowedChatTypes`, or set `autoRecall: false` while keeping explicit tools enabled.
+To limit recall, patch the plugin config with `enabledAgents` and/or
+`allowedChatTypes`, or set `autoRecall: false` while keeping explicit tools enabled.
 
 Example:
 
@@ -395,7 +445,8 @@ Example:
           "allowedChatTypes": ["direct"]
         },
         "hooks": {
-          "allowPromptInjection": true
+          "allowConversationAccess": true,
+          "allowPromptModification": true
         }
       }
     }
@@ -457,11 +508,14 @@ curl -s https://<host>/api/memory/status \
 
 ## Upgrade
 
-Use the guarded installer for upgrades as well as first-time setup:
+Use the guarded installer for upgrades. Review [OpenClaw permissions](#review-openclaw-permissions)
+first, including any renewed request for installation consent. This command
+re-enables automatic recall. To keep it off, replace `--with openclaw` with
+`--core-only`.
 
 ```bash
-# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
-# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
+# Installer commit: ffee98fee15dea933ad23483d8a08f911bc271f0
+# Expected SHA-256: 3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -469,14 +523,15 @@ Use the guarded installer for upgrades as well as first-time setup:
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
-  openclaw noosphere doctor
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
+
+After the installer succeeds, [verify the installation](#verify-the-installation).
 
 Do not replace this with an unrestricted `docker compose pull && docker compose up`. The installer preserves the existing `.env`, proves backup restoration and exact source rollback with writers stopped, promotes the candidate database image only after invariants pass, then runs migration/bootstrap and deployment verification. Existing bootstrap admin accounts keep their current password unless `NOOSPHERE_ADMIN_PASSWORD_RESET=true`; `NOOSPHERE_FORCE_ADMIN=true` re-asserts the ADMIN role without rotating the password.
 
@@ -529,13 +584,8 @@ Check:
 openclaw noosphere doctor
 ```
 
-The usual cause is missing hook permission:
-
-```json
-"hooks": {
-  "allowPromptInjection": true
-}
-```
+Check the [conversation hook permissions](#conversation-hook-permissions)
+and verify that the plugin loaded in the gateway.
 
 Restart Gateway after changing config:
 
@@ -613,11 +663,14 @@ Applying database schema and bootstrap data...
 
 then the install did not complete. A healthy run must continue with `Bootstrap completed successfully.` and `Installing OpenClaw plugin: ...`.
 
-First use the reviewed installer revision and verify its checksum before execution:
+Review [OpenClaw permissions](#review-openclaw-permissions) before retrying.
+The retry re-enables automatic recall. To keep it off, replace
+`--with openclaw` with `--core-only`.
+Use the reviewed installer revision and verify its checksum before execution.
 
 ```bash
-# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
-# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
+# Installer commit: ffee98fee15dea933ad23483d8a08f911bc271f0
+# Expected SHA-256: 3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -625,11 +678,11 @@ First use the reviewed installer revision and verify its checksum before executi
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
 

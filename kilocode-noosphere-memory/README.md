@@ -1,12 +1,10 @@
 # Noosphere Memory for Kilo Code
 
-> **1.15.3 is published.** The coordinated release exists at
-> [`v1.15.3`](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
-> with all six installer assets, the `ghcr.io/sweetsophia/noosphere:1.15.3`
-> image (`linux/amd64` and `linux/arm64`), and the five `1.15.3` npm packages.
-> The version-bound commands below are release-bound and may run now.
-> Production activation remains a separate step and requires its own
-> authorization.
+> **1.15.4 release candidate.** Wait for the
+> [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+> and all six installer assets before using the 1.15.4 commands below.
+> For a current installation, follow the
+> [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
 Connect Kilo Code to self-hosted Noosphere memory. Recall relevant knowledge,
 save draft memories with explicit tools, and optionally enable idle auto-save.
@@ -15,7 +13,7 @@ save draft memories with explicit tools, and optionally enable idle auto-save.
 
 You need a running Noosphere instance and a dedicated Kilo Code WRITE key. For a
 new local setup, select Kilo Code in the [guided installer](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#guided-installation)
-after confirming the [v1.15.3 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
+after confirming the [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
 has all six installer assets. The [auditable download](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#auditable-download)
 explains checksum verification.
 
@@ -27,7 +25,7 @@ for remote setup and configuration details.
 ## Install
 
 ```bash
-npm install -g @sweetsophia/kilocode-noosphere-memory@1.15.3
+npm install -g @sweetsophia/kilocode-noosphere-memory@1.15.4
 ```
 
 Add it to `~/.config/kilo/kilo.json`:
@@ -35,7 +33,7 @@ Add it to `~/.config/kilo/kilo.json`:
 ```json
 {
   "plugin": [
-    "@sweetsophia/kilocode-noosphere-memory@1.15.3"
+    "@sweetsophia/kilocode-noosphere-memory@1.15.4"
   ]
 }
 ```
@@ -43,7 +41,7 @@ Add it to `~/.config/kilo/kilo.json`:
 You can also install it with Kilo's plugin command:
 
 ```bash
-kilo plugin @sweetsophia/kilocode-noosphere-memory@1.15.3 --global
+kilo plugin @sweetsophia/kilocode-noosphere-memory@1.15.4 --global
 ```
 
 Or configure it with explicit options:
@@ -52,7 +50,7 @@ Or configure it with explicit options:
 {
   "plugin": [
     [
-      "@sweetsophia/kilocode-noosphere-memory@1.15.3",
+      "@sweetsophia/kilocode-noosphere-memory@1.15.4",
       {
         "baseUrl": "http://127.0.0.1:6578",
         "autoRecall": true,
@@ -161,20 +159,20 @@ Use this for stable project facts, decisions, runbooks, and recurring fixes. Do 
 
 ## Verified guided install
 
-For a new local setup, first confirm the [v1.15.3 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
+For a new local setup, first confirm the [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
 has all six installer assets. This pinned launcher verifies its SHA-256 before
 execution; see the [GitHub installation guide](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md)
 for upgrade behavior and other installation paths.
 
 The source-pinned command below installs the **1.15.0 application and kilocode package**,
-not 1.15.3: both follow the source launcher's embedded release version. To
-install the coordinated 1.15.3 set, use the packaged launcher from the 1.15.3
+not 1.15.4: both follow the source launcher's embedded release version. To
+install the coordinated 1.15.4 set, use the packaged launcher from the 1.15.4
 release assets; the explicit npm command earlier on this page selects the
-1.15.3 adapter when only the adapter needs installing.
+1.15.4 adapter when only the adapter needs installing.
 
 ```bash
-# Installer commit: cb067672a875ec168878cce689b3e64d06a724b5
-# Expected SHA-256: e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257
+# Installer commit: ffee98fee15dea933ad23483d8a08f911bc271f0
+# Expected SHA-256: 3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -182,10 +180,10 @@ release assets; the explicit npm command earlier on this page selects the
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
   bash "$installer" --non-interactive --with kilocode
 )
 ```

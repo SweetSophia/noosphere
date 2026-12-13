@@ -26,18 +26,13 @@ confirm that the
 exists with all six installer assets. Merging the installer source does not by
 itself publish those artifacts.
 
-The audited two-file download below runs the launcher from an immutable commit.
-Its version-bound command selects the published `v1.15.3` image and OpenClaw
-package. The separate published-asset block uses the verified `v1.15.3` release
-assets for a fully coordinated installation.
-The Hermes archive and the OpenCode and Kilo Code packages still install
-**1.15.0**, from the source launcher's embedded pins. This is a mixed-version
-source-download path, not the fully coordinated release installer. Use the
-packaged launcher from the `v1.15.3` release assets for a coordinated install.
+Use the [packaged launcher](#packaged-launcher) to install the published
+1.15.3 image and integrations. The [verified two-file download](#auditable-download)
+targets the 1.15.4 candidate and must wait for publication. Its source launcher
+selects 1.15.4 for the image and OpenClaw and retains the **1.15.0** pins for
+Hermes, OpenCode and Kilo Code.
 
-Use the [verified two-file download](#auditable-download) below. Both files
-come from an immutable commit, never a moving `master` or `main` branch.
-The script can prompt through `/dev/tty`. It:
+The installer can prompt through `/dev/tty`. It:
 
 1. shows the resolved plan;
 2. offers integrations it detects on the machine;
@@ -150,6 +145,12 @@ It is never enabled by default.
 
 ### Installer options
 
+For OpenClaw 2026.11.10, review [plugin consent and conversation
+permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
+before using the 1.15.4 installer. The published 1.15.3 installer still
+writes the older hook setting. Use `--core-only` and configure the plugin
+separately on hosts that reject that setting.
+
 ```text
 --with openclaw,hermes,opencode,kilocode
 --core-only
@@ -159,24 +160,36 @@ It is never enabled by default.
 --help
 ```
 
-In the [verified two-file download](#auditable-download), append
-`--dry-run --core-only` to the final invocation to inspect the plan, or
-`--non-interactive --with hermes` to select Hermes without prompts.
+In the [packaged launcher](#packaged-launcher) command, replace
+`--with openclaw` with `--dry-run --core-only` to inspect the core upgrade
+plan or with `--with hermes` to select Hermes.
 
 `--non-interactive` requires either `--with` or `--core-only`; it never guesses
 which agent configuration to mutate.
 
 ### Auditable download
 
-The source-bound command below targets the published **1.15.3 release**.
-The coordinated [v1.15.3 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
-and all six installer assets have been independently verified. Prefer the
-published-asset block below for a fully coordinated installation.
+**Selecting OpenClaw resets `autoRecall: false` to `true`.** With hook
+access, prompts and recent turns can reach Noosphere after restart. A
+fetched or cached disabled server setting suppresses recall. If the lookup
+fails without a cached setting, the plugin uses its local configuration.
+Legacy-only hosts also get `allowPromptInjection: true`. To prevent automatic
+queries, decline OpenClaw or add `--core-only` and keep `autoRecall: false`
+locally. Review [OpenClaw permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
+before accepting the prompt.
+
+The command below targets the **1.15.4 release candidate**. Wait for the
+coordinated [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+and all six installer assets before using it. For the published version,
+use the [1.15.3 packaged launcher](#packaged-launcher).
 
 Download the launcher and its reviewed backend into one private directory and
 check both SHA-256 values before execution. Keeping the sibling filename is
 essential: this source launcher retains an older published fallback for
 standalone downloads, while these instructions select its reviewed sibling.
+The older standalone fallback attempts to set `allowPromptInjection` on
+every host. Newer OpenClaw versions may reject that field after core setup.
+Keep both verified files together or use `--core-only` to skip OpenClaw.
 
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly before running this block. The version-bound default does not reuse a persisted image automatically.
 
@@ -188,11 +201,11 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/cb067672a875ec168878cce689b3e64d06a724b5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'e26e4c8fce9cc73837bd408cbc852fb5aef6756bf3ced18bacd7d6ebd2270257' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '7b8bd50b631820e7abd31466627c0d9d56bbc8f4ababfcbdb569b50b7a36313a' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer"
 )
 ```
 
@@ -200,6 +213,10 @@ The launcher independently verifies the sibling backend and optional Hermes
 bundle before using them. The temporary directory is removed on exit.
 
 ### Packaged launcher
+
+The published installer enables automatic recall and the legacy hook, which
+can send prompts and recent turns to Noosphere. Replace `--with openclaw`
+with `--core-only` to leave plugin settings unchanged.
 
 The release assets are the coordinated path: the launcher, its backend and the
 Hermes archive all carry the same `1.15.3` pins, so every surface the launcher
