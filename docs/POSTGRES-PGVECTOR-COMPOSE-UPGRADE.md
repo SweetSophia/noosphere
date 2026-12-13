@@ -67,8 +67,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: acd8dfde554dc17aaab0b44637fb2a2c743e4e35
-# Expected SHA-256: d920a04ae4ec02e20bf43cede93495423e21c4c99b286017518471c1ae6d7240
+# Installer commit: ffee98fee15dea933ad23483d8a08f911bc271f0
+# Expected SHA-256: 3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -76,10 +76,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/acd8dfde554dc17aaab0b44637fb2a2c743e4e35/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/acd8dfde554dc17aaab0b44637fb2a2c743e4e35/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'd920a04ae4ec02e20bf43cede93495423e21c4c99b286017518471c1ae6d7240' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '7d97b01890bb2bcb8eb44c467ea9e27898a7b170d8390b5037fd3b60f8b817a1' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
@@ -146,8 +146,10 @@ The authorization volume contains only the pinned source/candidate image digests
 
 Legacy recovery uses the saved Compose file and `.env` for application
 settings. Port, bind address, and image overrides for the next upgrade do
-not apply during rollback. For an originally stopped app the guard preserves
-the verified source writer marker if present and leaves it absent otherwise.
+not apply during rollback. When replaying a durable `recovered` checkpoint
+for an originally stopped app, the legacy guard preserves the verified
+source writer marker if present and leaves it absent otherwise. The first
+rollback can publish that marker even if the app remains stopped.
 Controller-owned recovery keeps its separate deferred writer policy.
 
 For a **legacy recovery with no controller state**, wait for the guard to
@@ -156,21 +158,32 @@ intentionally stopped, confirm the verified source writer authorization
 before resuming it. If authorization is absent, leave it stopped and rerun
 the guarded installer for the next transition. Never create a marker by hand.
 
-To resume an authorized app, use the saved source Compose file and `.env`
-on the same Docker engine, from a shell without upgrade overrides. Skip
-dependencies so Compose cannot run `init` and apply migrations during recovery.
+**Guided installations only.** Use the original `NOOSPHERE_HOME` on the same
+Docker engine, from a shell without upgrade overrides. For a checkout,
+use the original guard's exact `--compose-file` and `--env-file` paths
+instead of the guided paths below. Check PostgreSQL and Redis health
+first. If Redis is stopped, start only `redis` with `up -d --no-deps redis`
+using those same paths and wait for it to become healthy. Do not start
+the app if either service is unhealthy. Skip dependencies so Compose
+cannot run `init` and apply migrations during recovery.
 
 ```bash
 (
   set -e
   cd "${NOOSPHERE_HOME:-$HOME/.noosphere}"
+  docker compose --env-file .env -f docker-compose.yml ps db redis
+  for service in db redis; do
+    id=$(docker compose --env-file .env -f docker-compose.yml ps -q "$service")
+    test -n "$id" && test "$(docker container inspect -f '{{.State.Health.Status}}' "$id")" = healthy || exit 1
+  done
   docker compose --env-file .env -f docker-compose.yml up -d --no-deps app
   docker compose --env-file .env -f docker-compose.yml ps app
 )
 ```
 
 Verify the app is healthy and its saved URL responds at `/api/health`
-before starting a new upgrade.
+before starting a new upgrade. That endpoint checks PostgreSQL only.
+Confirm Redis health separately.
 
 The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`. With no controller state, the installer asks the guard to restart and verify the source app if the journal records that it was running. If the journal records a stopped app, the installer leaves it stopped and refuses to proceed if a writer is now running. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. A retry after interruption re-verifies the exact source before finishing recovery.
 
