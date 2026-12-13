@@ -55,7 +55,8 @@ function installFixture(t, options = {}) {
     const pluginDir = path.join(root, ".docker", "cli-plugins");
     mkdirSync(pluginDir, { recursive: true });
     writeFileSync(path.join(pluginDir, "version.txt"), "fixture-compose\n");
-    writeFileSync(path.join(pluginDir, "docker-compose"), '#!/bin/sh\ncat "$(dirname "$0")/version.txt"\n', { mode: 0o700 });
+    writeFileSync(path.join(root, "compose-wrapper"), '#!/bin/sh\ncat "$(dirname "$0")/version.txt"\n', { mode: 0o700 });
+    symlinkSync("../../compose-wrapper", path.join(pluginDir, "docker-compose"));
     writeFileSync(path.join(backup, "noosphere_postgres_data.phase-a2b.json"),
       JSON.stringify({ mode: "switch", phase: "recovered", appWasRunning: options.wasRunning ?? true }), { mode: 0o600 });
     writeFileSync(path.join(bin, "guard"), `#!/bin/bash
@@ -84,7 +85,7 @@ case "$*" in
       "$plugin_dir/docker-compose" version
     fi ;;
   'info --format {{json .ClientInfo.Plugins}}')
-    plugin_dir="$HOME/.docker/cli-plugins"
+    plugin_dir="${options.relativePlugin ? "." : "$HOME"}/.docker/cli-plugins"
     if [[ -v DOCKER_CONFIG ]]; then
       plugin_dir=$(jq -er '.cliPluginsExtraDirs[0]' "$DOCKER_CONFIG/config.json")
     fi
@@ -244,14 +245,15 @@ test("a host rejecting the previous installer hook stops before database or serv
   assert.ok(result.composeUnchanged);
 });
 
-for (const [app, wasRunning] of [
+for (const [app, wasRunning, relativePlugin = false] of [
   ["running", true],
   ["stopped", true],
   ["stopped", false],
+  ["running", true, true],
 ]) {
-  test(`legacy recovered switch uses saved settings before OpenClaw rejection (${app}, wasRunning=${wasRunning})`, (t) => {
+  test(`legacy recovered switch uses saved settings before OpenClaw rejection (${app}, wasRunning=${wasRunning}, relativePlugin=${relativePlugin})`, (t) => {
     const result = installFixture(t, {
-      recovered: true, app, wasRunning, completeEnv: true, openclaw: true,
+      recovered: true, app, wasRunning, relativePlugin, completeEnv: true, openclaw: true,
       validation: { valid: false, issues: [{ path: "plugins", message: "invalid" }] },
     });
     assert.equal(result.status, 42, result.output);

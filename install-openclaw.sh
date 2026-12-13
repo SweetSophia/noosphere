@@ -1050,11 +1050,21 @@ assert_postgres_controller_bootstrap_node() {
 }
 
 selected_compose_plugin() {
-  local docker_path=$1 docker_host=$2 plugin_path
+  local docker_path=$1 docker_host=$2 plugin_path absolute_path
   plugin_path=$(DOCKER_HOST="$docker_host" \
     "$docker_path" info --format '{{json .ClientInfo.Plugins}}' |
     jq -er '[.[] | select(.Name == "compose") | .Path] | if length == 1 then .[0] else error("Compose plugin identity is ambiguous") end') || return 1
-  [[ "$plugin_path" == /* && -f "$plugin_path" && -x "$plugin_path" ]] || {
+  # Relative cliPluginsExtraDirs use Docker's working directory. Keep the
+  # selected symlink name so wrappers can still find files next to it.
+  if [[ "$plugin_path" != /* ]]; then
+    absolute_path=$(realpath -s -- "$plugin_path") || return 1
+    [[ "$absolute_path" -ef "$plugin_path" ]] || {
+      echo 'Relative Docker Compose path changed identity during normalization.' >&2
+      return 1
+    }
+    plugin_path=$absolute_path
+  fi
+  [[ -f "$plugin_path" && -x "$plugin_path" ]] || {
     echo "Docker Compose plugin is unavailable or unsafe: $plugin_path" >&2
     return 1
   }
