@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.15.4] - Unreleased
+## [1.15.4] - 2026-12-13
 
 This patch updates the application, the five npm packages, the Hermes
 provider and the guided installer together.
@@ -22,6 +22,11 @@ provider and the guided installer together.
 - Reject malformed credentials and unusable output paths before stopping
   the app or creating keys. Resolve relative paths from the launch directory.
   Skip unused OpenClaw secrets during fully configured core-only upgrades.
+- Resume interrupted PostgreSQL recovery with the saved application settings
+  before checking new OpenClaw configuration. Preserve Compose wrappers
+  during legacy recovery and accept relative plugin paths when the working
+  directory can be verified. If discovery is ambiguous, set an absolute
+  plugin directory in Docker's `cliPluginsExtraDirs` and retry.
 - Update Next.js to 16.4.6 and refresh application and MCP dependencies.
   Bundle the matching OpenCode and Kilo plugin and SDK pairs in adapter tarballs
   so clean npm installs resolve cross-spawn 7.1.2.
@@ -760,8 +765,8 @@ changes.
   backfill pipeline, and the memory provider refactor. Refer to the commit
   history (`git log v1.8.0..v1.9.0`) for the full set of changes.
 
-[Unreleased]: https://github.com/SweetSophia/noosphere/compare/v1.15.3...HEAD
-[1.15.4]: https://github.com/SweetSophia/noosphere/compare/v1.15.3...HEAD
+[Unreleased]: https://github.com/SweetSophia/noosphere/compare/v1.15.4...HEAD
+[1.15.4]: https://github.com/SweetSophia/noosphere/compare/v1.15.3...v1.15.4
 [1.15.3]: https://github.com/SweetSophia/noosphere/compare/v1.15.2...v1.15.3
 [1.15.2]: https://github.com/SweetSophia/noosphere/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/SweetSophia/noosphere/compare/v1.15.0...v1.15.1
