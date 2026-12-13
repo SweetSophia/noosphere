@@ -67,8 +67,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 9b22b8684eaeba96f5541baf996b46cd5fd37a72
-# Expected SHA-256: a972d016ba769acc92e8e10e418290fb380c6ab24d213fb9df747ae07259b65c
+# Installer commit: 5725c967f6e45372edb6be16d1b269918bcbf31e
+# Expected SHA-256: faeea21fd332cb16dd425ba9dd2f562041c5d2b1ed1e122a209b7af054bbe983
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -76,10 +76,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9b22b8684eaeba96f5541baf996b46cd5fd37a72/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9b22b8684eaeba96f5541baf996b46cd5fd37a72/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'a972d016ba769acc92e8e10e418290fb380c6ab24d213fb9df747ae07259b65c' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5ae4983533218be86419446b77a3e91574c95efa588637fda142eb84bd0332e4' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'faeea21fd332cb16dd425ba9dd2f562041c5d2b1ed1e122a209b7af054bbe983' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '5833cac9d1b8718bb99f0fb234f79caf254a5e4c93057f5026d666a2fbf80acb' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
@@ -183,11 +183,25 @@ cannot run `init` and apply migrations during recovery.
 
 Verify the app is healthy and its saved URL responds at `/api/health`
 before starting a new upgrade. That endpoint checks PostgreSQL only.
-The bundled Redis health check above only covers that container. If the
-saved `REDIS_URL` points elsewhere, use a Redis client from the app's network
-with the saved TLS and authentication settings. Require a `PONG` response to
-`PING` from that endpoint before continuing. Keep the URL and credentials
-out of command arguments and logs.
+The bundled Redis health check only covers that container. Check Redis
+from **inside the recovered app container** with its installed `ioredis`
+client and effective `process.env.REDIS_URL`. This preserves the app's DNS,
+TLS and authentication settings. The checkout Compose files set the app's Redis URL
+to `redis://redis:6379` even if the env file names a different Redis server.
+Keep credentials and the URL out of arguments and logs. Report only pass/fail.
+
+1. Require a configured endpoint and a `PONG` response to `PING` for connectivity.
+2. Verify shared rate limiting with the Lua script from the recovered version's
+   `src/lib/rate-limit-redis.ts` (`REDIS_RATE_LIMIT_SCRIPT`). Use a fresh
+   `ratelimit:memory-recall:<random UUID>` key. First require `EXPIRE key 6`
+   to return 0 on the unused key. This checks permission before writing,
+   since a Lua error after `ZADD` can leave a key without a TTL. Pass one
+   key and five arguments (window start in milliseconds, current time in
+   milliseconds, limit 1, unique member, expiry 6 seconds). Use a five-second
+   window. Require `EVAL` to return 1 and an immediate `EVALSHA` with the
+   same arguments and the script's SHA-1 to return 0. After six seconds,
+   verify that the probe key has expired. Stop the upgrade if either
+   check fails. The app can fall back to per-process limits on Redis errors.
 
 The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`. With no controller state, the installer asks the guard to restart and verify the source app if the journal records that it was running. If the journal records a stopped app, the installer leaves it stopped and refuses to proceed if a writer is now running. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. A retry after interruption re-verifies the exact source before finishing recovery.
 

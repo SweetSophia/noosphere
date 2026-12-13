@@ -8,8 +8,8 @@ import { test } from "node:test";
 import { getVerifiedInstallerCommands } from "../../../openclaw-noosphere-memory/src/cli";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const ref = "9b22b8684eaeba96f5541baf996b46cd5fd37a72";
-const backendHash = "5ae4983533218be86419446b77a3e91574c95efa588637fda142eb84bd0332e4";
+const ref = "5725c967f6e45372edb6be16d1b269918bcbf31e";
+const backendHash = "5833cac9d1b8718bb99f0fb234f79caf254a5e4c93057f5026d666a2fbf80acb";
 
 for (const tamper of [undefined, "install.sh", "install-openclaw.sh"] as const) {
   test(`verified CLI delivery ${tamper ? `rejects modified ${tamper}` : "resolves the paired backend without executing it"}`, async () => {
