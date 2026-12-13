@@ -1050,13 +1050,24 @@ assert_postgres_controller_bootstrap_node() {
 }
 
 selected_compose_plugin() {
-  local docker_path=$1 docker_host=$2 plugin_path absolute_path
+  local docker_path=$1 docker_host=$2 plugin_path absolute_path compose_dir
   plugin_path=$(DOCKER_HOST="$docker_host" \
     "$docker_path" info --format '{{json .ClientInfo.Plugins}}' |
     jq -er '[.[] | select(.Name == "compose") | .Path] | if length == 1 then .[0] else error("Compose plugin identity is ambiguous") end') || return 1
   # Relative cliPluginsExtraDirs use Docker's working directory. Keep the
   # selected symlink name so wrappers can still find files next to it.
   if [[ "$plugin_path" != /* ]]; then
+    # A Docker launcher may cd before invoking the CLI. Ask Compose to
+    # resolve a relative bind in memory, without reading a project or
+    # starting a container. A different project root makes discovery unsafe.
+    if ! compose_dir=$(DOCKER_HOST="$docker_host" COMPOSE_DISABLE_ENV_FILE=1 \
+      "$docker_path" compose --env-file /dev/null -p noosphere-discovery -f - config --no-interpolate --format json \
+        <<< '{"services":{"probe":{"image":"scratch","volumes":["./:/probe"]}}}' |
+      jq -er '.services.probe.volumes[0].source | select(type == "string" and startswith("/"))') ||
+      [[ ! "$compose_dir" -ef . ]]; then
+      echo 'Cannot verify Docker working directory. Use an absolute plugin directory in cliPluginsExtraDirs.' >&2
+      return 1
+    fi
     absolute_path=$(realpath -s -- "$plugin_path") || return 1
     [[ "$absolute_path" -ef "$plugin_path" ]] || {
       echo 'Relative Docker Compose path changed identity during normalization.' >&2

@@ -19,6 +19,7 @@ function installFixture(t, options = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), "noosphere-bootstrap-preflight-"));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   const bin = path.join(root, "bin");
+  const cwd = options.relativePlugin ? path.join(root, "invocation") : root;
   const backup = path.join(root, "backups/postgres-pgvector");
   const bootstrapKey = options.bootstrapKey ?? bootstrap;
   mkdirSync(bin);
@@ -52,11 +53,16 @@ function installFixture(t, options = {}) {
     integrationApiKeys: { opencode: toolKey, kilocode: "noo_fixture_unselected" },
   }), { mode: 0o600 });
   if (options.recovered) {
-    const pluginDir = path.join(root, ".docker", "cli-plugins");
+    const pluginDir = path.join(cwd, ".docker", "cli-plugins");
     mkdirSync(pluginDir, { recursive: true });
     writeFileSync(path.join(pluginDir, "version.txt"), "fixture-compose\n");
     writeFileSync(path.join(root, "compose-wrapper"), '#!/bin/sh\ncat "$(dirname "$0")/version.txt"\n', { mode: 0o700 });
-    symlinkSync("../../compose-wrapper", path.join(pluginDir, "docker-compose"));
+    symlinkSync(path.join(root, "compose-wrapper"), path.join(pluginDir, "docker-compose"));
+    if (options.dockerChangesDirectory) {
+      const other = path.join(root, ".docker", "cli-plugins");
+      mkdirSync(other, { recursive: true });
+      writeFileSync(path.join(other, "docker-compose"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    }
     writeFileSync(path.join(backup, "noosphere_postgres_data.phase-a2b.json"),
       JSON.stringify({ mode: "switch", phase: "recovered", appWasRunning: options.wasRunning ?? true }), { mode: 0o600 });
     writeFileSync(path.join(bin, "guard"), `#!/bin/bash
@@ -68,6 +74,7 @@ root=$(dirname "$(dirname "$0")")
 if env | grep -Eq '^(NOOSPHERE_PORT|APP_URL|NOOSPHERE_IMAGE|COMPOSE_PROJECT_NAME|POSTGRES_PASSWORD)='; then exit 96; fi
 grep -qx 'NOOSPHERE_PORT=6578' "$root/.env"
 [[ $DOCKER_CONFIG == "$root"/.recovery-docker.* ]] || exit 97
+[[ $(jq -er '.cliPluginsExtraDirs[0]' "$DOCKER_CONFIG/config.json") == "$root/${path.relative(root, pluginDir)}" ]] || exit 97
 [[ $(docker compose version) == fixture-compose ]] || exit 98
 echo guard >> "$root/trace"
 exit 42
@@ -78,7 +85,11 @@ exit 42
 
   writeFileSync(path.join(bin, "docker"), `#!/bin/bash
 set -euo pipefail
+${options.dockerChangesDirectory ? 'cd "$(dirname "$(dirname "$0")")"' : ""}
 case "$*" in
+  'compose --env-file /dev/null -p noosphere-discovery -f - config --no-interpolate --format json')
+    jq -e '.services.probe.volumes == ["./:/probe"]' >/dev/null
+    jq -n --arg cwd "$PWD" '{services:{probe:{volumes:[{source:$cwd}]}}}' ;;
   'compose version')
     if [[ -v DOCKER_CONFIG ]]; then
       plugin_dir=$(jq -er '.cliPluginsExtraDirs[0]' "$DOCKER_CONFIG/config.json")
@@ -170,7 +181,7 @@ main
   writeFileSync(trace, "");
   writeFileSync(sql, "");
   const result = spawnSync("/bin/bash", [harness, backend], {
-    cwd: root,
+    cwd,
     encoding: "utf8",
     timeout: 15_000,
     env: {
@@ -261,6 +272,17 @@ for (const [app, wasRunning, relativePlugin = false] of [
     assert.ok(result.composeUnchanged);
   });
 }
+
+test("legacy recovery rejects an ambiguous relative plugin when the Docker launcher changes directory", (t) => {
+  const result = installFixture(t, {
+    recovered: true, app: "running", wasRunning: true, completeEnv: true,
+    relativePlugin: true, dockerChangesDirectory: true,
+  });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /absolute.*cliPluginsExtraDirs/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
 
 test("legacy rollback never stops a serving writer that contradicts the journal", (t) => {
   const result = installFixture(t, {
