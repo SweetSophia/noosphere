@@ -378,8 +378,8 @@ Current hosts keep their hook grants. Legacy-only hosts also get
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
-    # Installer commit: ffee98fee15dea933ad23483d8a08f911bc271f0
-    # Expected SHA-256: 3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57
+    # Installer commit: 9b22b8684eaeba96f5541baf996b46cd5fd37a72
+    # Expected SHA-256: a972d016ba769acc92e8e10e418290fb380c6ab24d213fb9df747ae07259b65c
     (
       set -e
       installer_dir="$(mktemp -d)"
@@ -387,10 +387,10 @@ before running this block. The version-bound default does not reuse a persisted 
       installer="$installer_dir/install.sh"
       backend="$installer_dir/install-openclaw.sh"
       unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-      curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
-      curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
-      printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
-      printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
+      curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9b22b8684eaeba96f5541baf996b46cd5fd37a72/install.sh -o "$installer"
+      curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9b22b8684eaeba96f5541baf996b46cd5fd37a72/install-openclaw.sh -o "$backend"
+      printf '%s  %s\n' 'a972d016ba769acc92e8e10e418290fb380c6ab24d213fb9df747ae07259b65c' "$installer" | sha256sum -c -
+      printf '%s  %s\n' '5ae4983533218be86419446b77a3e91574c95efa588637fda142eb84bd0332e4' "$backend" | sha256sum -c -
       NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
     )
 

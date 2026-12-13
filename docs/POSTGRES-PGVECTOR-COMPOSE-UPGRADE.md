@@ -67,8 +67,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: ffee98fee15dea933ad23483d8a08f911bc271f0
-# Expected SHA-256: 3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57
+# Installer commit: 9b22b8684eaeba96f5541baf996b46cd5fd37a72
+# Expected SHA-256: a972d016ba769acc92e8e10e418290fb380c6ab24d213fb9df747ae07259b65c
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -76,10 +76,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/ffee98fee15dea933ad23483d8a08f911bc271f0/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9b22b8684eaeba96f5541baf996b46cd5fd37a72/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/9b22b8684eaeba96f5541baf996b46cd5fd37a72/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'a972d016ba769acc92e8e10e418290fb380c6ab24d213fb9df747ae07259b65c' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '5ae4983533218be86419446b77a3e91574c95efa588637fda142eb84bd0332e4' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
@@ -183,7 +183,11 @@ cannot run `init` and apply migrations during recovery.
 
 Verify the app is healthy and its saved URL responds at `/api/health`
 before starting a new upgrade. That endpoint checks PostgreSQL only.
-Confirm Redis health separately.
+The bundled Redis health check above only covers that container. If the
+saved `REDIS_URL` points elsewhere, use a Redis client from the app's network
+with the saved TLS and authentication settings. Require a `PONG` response to
+`PING` from that endpoint before continuing. Keep the URL and credentials
+out of command arguments and logs.
 
 The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`. With no controller state, the installer asks the guard to restart and verify the source app if the journal records that it was running. If the journal records a stopped app, the installer leaves it stopped and refuses to proceed if a writer is now running. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. A retry after interruption re-verifies the exact source before finishing recovery.
 

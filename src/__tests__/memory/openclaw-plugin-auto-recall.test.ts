@@ -2376,8 +2376,8 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     const combined = commands.join("\n");
 
     assert.equal(commands.length, 13);
-    assert.match(combined, /ffee98fee15dea933ad23483d8a08f911bc271f0/);
-    assert.match(combined, /3d4cdb7e0eb7cd94afc80cf37e815070b4da137e2a73503145fb0165bf76ae57/);
+    assert.match(combined, /9b22b8684eaeba96f5541baf996b46cd5fd37a72/);
+    assert.match(combined, /a972d016ba769acc92e8e10e418290fb380c6ab24d213fb9df747ae07259b65c/);
     assert.equal(commands[0], "(");
     assert.equal(commands[1], "  set -e");
     assert.match(commands[2], /mktemp -d/);
@@ -2385,7 +2385,7 @@ describe("OpenClaw Noosphere CLI helpers", () => {
     assert.match(commands[7], /curl .* -o \"\$installer\"/);
     assert.match(commands[8], /curl .* -o \"\$backend\"/);
     assert.match(commands[9], /sha256sum -c -/);
-    assert.match(commands[10], /4aea56418eef31d43bbc655d6ece7d49bb242981e5484502f3820f58e0abd3ac.*sha256sum -c -/);
+    assert.match(commands[10], /5ae4983533218be86419446b77a3e91574c95efa588637fda142eb84bd0332e4.*sha256sum -c -/);
     assert.equal(
       commands[11],
       '  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw',
