@@ -151,12 +151,6 @@ before using the 1.15.4 installer. The published 1.15.3 installer still
 writes the older hook setting. Use `--core-only` and configure the plugin
 separately on hosts that reject that setting.
 
-Selecting OpenClaw also resets `autoRecall: false` to `true` on upgrades.
-Existing hook permissions can allow prompts and recent turns to reach
-Noosphere after restart. Legacy-only hosts also get `allowPromptInjection: true`.
-To keep recall off, omit OpenClaw from the selection or replace
-`--with openclaw` with `--core-only`.
-
 ```text
 --with openclaw,hermes,opencode,kilocode
 --core-only
@@ -174,6 +168,15 @@ plan or with `--with hermes` to select Hermes.
 which agent configuration to mutate.
 
 ### Auditable download
+
+**Selecting OpenClaw resets `autoRecall: false` to `true`.** With hook
+access, prompts and recent turns can reach Noosphere after restart. A
+fetched or cached disabled server setting suppresses recall. If the lookup
+fails without a cached setting, the plugin uses its local configuration.
+Legacy-only hosts also get `allowPromptInjection: true`. To prevent automatic
+queries, decline OpenClaw or add `--core-only` and keep `autoRecall: false`
+locally. Review [OpenClaw permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
+before accepting the prompt.
 
 The command below targets the **1.15.4 release candidate**. Wait for the
 coordinated [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
@@ -195,10 +198,10 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/1a5bbed8420618e95e62582b13d8b00828c5bc1a/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/1a5bbed8420618e95e62582b13d8b00828c5bc1a/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'c2bb3a048081ab0ff355a36499dd7c0e860b97a3fce0f5c075c647e95b4c447e' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '2e4f6fb6acb8fefff043e7e85ce15ae584bc318abb7122948ced38eaea0d77b9' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '9d71673d4b1143ca1fdfc886375e1a4e497b512ae868df9bc26d2abe78edf848' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '2f9b4d8265e432ad9ec341fad3b7181bb7afdde4997ba5534cc5e72dc81e1e85' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer"
 )
 ```
@@ -207,6 +210,10 @@ The launcher independently verifies the sibling backend and optional Hermes
 bundle before using them. The temporary directory is removed on exit.
 
 ### Packaged launcher
+
+The published installer enables automatic recall and the legacy hook, which
+can send prompts and recent turns to Noosphere. Replace `--with openclaw`
+with `--core-only` to leave plugin settings unchanged.
 
 The release assets are the coordinated path: the launcher, its backend and the
 Hermes archive all carry the same `1.15.3` pins, so every surface the launcher

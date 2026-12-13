@@ -451,7 +451,7 @@ grep -q 'allowPromptInjection.*--core-only' "$tmp/openclaw.out"
 # Give read -p a real terminal and decline every detected integration.
 printf '#!/bin/sh\nexit 97\n' > "$tmp/fake-bin/openclaw"
 chmod 700 "$tmp/fake-bin/openclaw"
-printf 'n\nn\nn\nn\n' | env "${common_env[@]}" LAUNCHER="$launcher" \
+printf 'n\nn\nn\nn\n' | env "${common_env[@]}" SHELL=/bin/bash APP_URL=http://127.0.0.1:6578 LAUNCHER="$launcher" \
   timeout 20s script -qec 'bash "$LAUNCHER"' /dev/null > "$tmp/declined.out"
 awk '
   /autoRecall.*prompts and recent turns.*Noosphere/ { warning = NR }

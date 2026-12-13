@@ -39,7 +39,7 @@ and marker; it is not a public image override or a persisted environment flag.
 9. atomically promotes the candidate Compose image only after online verification; and
 10. writes a durable phase journal bound to the source, candidate, data and authorization volume fingerprints, backup, and integrity evidence.
 
-An interruption before the durable `complete` phase is recovered to the exact source on the next invocation. Recovery atomically replaces the candidate marker with exact-source authorization and restores a source-staged Compose gate before any writer can restart. The restored source remains restartable, while ordinary candidate Compose rejects the source marker and cannot reuse incomplete authorization. A direct guard invocation restarts the app only after source rollback and every rollback invariant pass; an inherited installer transaction uses `--defer-app-restart` and keeps the writer stopped so the installer alone controls the next start. If rollback cannot be verified, all managed writers remain stopped and the journal path is printed for manual recovery. After `complete`, the guard never rolls back legitimate new application writes.
+An interruption before the durable `complete` phase is recovered to the exact source on the next invocation. Recovery atomically replaces the candidate marker with exact-source authorization and restores a source-staged Compose gate before any writer can restart. The restored source remains restartable, while ordinary candidate Compose rejects the source marker and cannot reuse incomplete authorization. Controller-managed upgrades use `--defer-app-restart` and keep the writer stopped until the controller authorizes it. For a legacy `recovered` journal without controller state, the installer lets the guard restore a previously running source app after verification. If rollback cannot be verified, all managed writers remain stopped and the journal path is printed for manual recovery. After `complete`, the guard never rolls back legitimate new application writes.
 
 Docker administrator access is an explicit trust boundary. The lock serializes this guard and installer, and consumer checks detect competing containers, but a privileged administrator can bypass both. Do not run independent Docker or Compose mutations during the maintenance transaction.
 
@@ -55,19 +55,20 @@ the selected package, add `export NOOSPHERE_OPENCLAW_ACCEPT_CAPABILITIES=true`
 inside the subshell just before the final command. This grants consent for
 one installation.
 
-**Upgrades reset `autoRecall: false` to `true` on all hosts.** With hook
-grants and server-side recall enabled, this can send prompts and recent
-turns to Noosphere after the gateway restarts. Current hosts keep their hook
-grants. Legacy-only hosts also get `allowPromptInjection: true`. To keep
-recall off, replace `--with openclaw` with `--core-only` and configure the
-plugin manually.
+**Selecting OpenClaw resets `autoRecall: false` to `true`.** With hook
+access, prompts and recent turns can reach Noosphere after restart. A
+fetched or cached disabled server setting suppresses recall. If the lookup
+fails without a cached setting, the plugin uses its local configuration.
+Current hosts keep their hook grants. Legacy-only hosts also get
+`allowPromptInjection: true`. To prevent automatic queries, replace
+`--with openclaw` with `--core-only` and keep `autoRecall: false` locally.
 
 For an existing installation using a custom image, export `NOOSPHERE_IMAGE` explicitly
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 1a5bbed8420618e95e62582b13d8b00828c5bc1a
-# Expected SHA-256: c2bb3a048081ab0ff355a36499dd7c0e860b97a3fce0f5c075c647e95b4c447e
+# Installer commit: 8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b
+# Expected SHA-256: 9d71673d4b1143ca1fdfc886375e1a4e497b512ae868df9bc26d2abe78edf848
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -75,10 +76,10 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/1a5bbed8420618e95e62582b13d8b00828c5bc1a/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/1a5bbed8420618e95e62582b13d8b00828c5bc1a/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'c2bb3a048081ab0ff355a36499dd7c0e860b97a3fce0f5c075c647e95b4c447e' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '2e4f6fb6acb8fefff043e7e85ce15ae584bc318abb7122948ced38eaea0d77b9' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/8af0a7e1e4b6dbe7b567cf900288b161ab5c7d0b/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '9d71673d4b1143ca1fdfc886375e1a4e497b512ae868df9bc26d2abe78edf848' "$installer" | sha256sum -c -
+  printf '%s  %s\n' '2f9b4d8265e432ad9ec341fad3b7181bb7afdde4997ba5534cc5e72dc81e1e85' "$backend" | sha256sum -c -
   NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
 )
 ```
@@ -143,7 +144,7 @@ If `cmp` or `git diff` fails, stop. A verified recovery intentionally leaves a s
 
 The authorization volume contains only the pinned source/candidate image digests used by the startup gates. The guard publishes both marker files as root-owned mode `0644`: they remain immutable to the non-root application while UID 1001 can read the writer marker through the read-only volume mount. A resumed legacy `recovered` journal atomically republishes its exact-source markers before restarting the writer. If that historical journal predates the authorization fingerprint field, the guard accepts only the exact run/data/image-labeled local volume with exact source marker bytes, then durably binds its current fingerprint before stopping a writer. Treat a symlink, non-regular file, any other owner or mode, an owner-writable consumer mount, mismatched ownership labels, or unexpected marker content as a failed authorization boundary.
 
-The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`, then either restarts and verifies the source app for a direct guard invocation or proves it remains stopped for an inherited installer transaction. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. If interrupted after either the recovered checkpoint or the direct source-writer restart, the next invocation re-verifies the exact source and safely finishes recovery.
+The active journal is `<backup-dir>/<volume>.phase-a2b.json`. Verified source recovery durably checkpoints `recovered`. With no controller state, the installer asks the guard to restart and verify the source app if the journal records that it was running. If the journal records a stopped app, the installer leaves it stopped and refuses to proceed if a writer is now running. The guard archives the journal as `.recovered-<run-id>` and exits non-zero so automation cannot mistake rollback for upgrade success. A retry after interruption re-verifies the exact source before finishing recovery.
 
 Recovery deliberately leaves the live Compose file staged for the exact source and its authorization marker. If the installer was interrupted after the durable `recovered` checkpoint, its next invocation first verifies and archives that source state without overwriting the source gate, exits non-zero, and asks for one more rerun. Before a fresh transaction, republish the already-verified target candidate template while leaving the recovered source container running. The following installer invocation does this automatically. In a repository checkout, verify the archived recovery evidence, then restore only the target template and rerun the guard:
 

@@ -116,6 +116,10 @@ path: the launcher, its backend and the Hermes archive all carry the same
 Download both files from the release and verify both checksums before running
 them.
 
+The published installer enables automatic recall and the legacy OpenClaw
+hook, which can send prompts and recent turns to Noosphere. Replace
+`--with openclaw` with `--core-only` to leave plugin settings unchanged.
+
 ```bash
 (
   set -e
