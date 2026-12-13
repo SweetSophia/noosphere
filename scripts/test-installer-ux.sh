@@ -27,7 +27,6 @@ NODE
 # its launcher bytes exact; the single-file case below separately fetches and
 # checksum-verifies the candidate Hermes archive through the curl fixture.
 mkdir -p "$tmp/launcher"
-candidate_launcher=$launcher
 cp "$launcher" "$tmp/launcher/install.sh"
 cp "$root/VERSION" "$root/install-openclaw.sh" "$tmp/launcher/"
 cp -a "$root/hermes-noosphere-memory" "$tmp/launcher/"
@@ -477,8 +476,7 @@ env "${common_env[@]}" NOOSPHERE_BACKEND_PATH='' bash "$tmp/standalone/install.s
 grep -q 'Legacy-only hosts.*allowPromptInjection.*--core-only' "$tmp/sibling.out"
 # Remove the sibling after selection, before the backend is opened.
 mkdir "$tmp/vanishing"
-cp "$candidate_launcher" "$tmp/vanishing/install.sh"
-cp "$(dirname "$candidate_launcher")/install-openclaw.sh" "$tmp/vanishing/install-openclaw.sh"
+cp "$launcher" "$tmp/launcher/install-openclaw.sh" "$tmp/vanishing/"
 env "${common_env[@]}" NOOSPHERE_BACKEND_PATH='' python3 - "$tmp/vanishing" <<'PY'
 import fcntl, os, pty, select, subprocess, sys, termios
 root = sys.argv[1]
