@@ -92,16 +92,12 @@ case "$*" in
   *) echo "unexpected fixture Docker command" >&2; exit 93 ;;
 esac
 `, { mode: 0o700 });
-  // The host-side dependency check needs curl and jq. These fixtures never
-  // contact the network and only read the two local journal fields.
+  // Keep the host checks offline. Use real jq on the local fixtures.
   writeFileSync(path.join(bin, "curl"), '#!/bin/bash\necho curl >> "$FIXTURE_TRACE"\nexit 94\n', { mode: 0o700 });
-  writeFileSync(path.join(bin, "openclaw"), "#!/bin/bash\nexit 96\n", { mode: 0o700 });
-  writeFileSync(path.join(bin, "jq"), `#!/bin/bash
-[[ $1 == -e && $3 == "$NOOSPHERE_HOME/backups/postgres-pgvector/noosphere_postgres_data.phase-a2b.json" ]] || exit 95
-case "$2" in
-  *'or .mode == "new-install") and .phase == "complete"') [[ -f $3 ]] ;;
-  *) exit 1 ;;
-esac
+  writeFileSync(path.join(bin, "openclaw"), `#!/bin/bash
+[[ "$*" == "config validate --json" ]] || exit 96
+printf '%s\\n' "$FIXTURE_VALIDATION"
+[[ "$FIXTURE_VALIDATION" == '{"valid":true}' ]]
 `, { mode: 0o700 });
   const harness = path.join(root, "run.sh");
   writeFileSync(harness, `source "$1"
@@ -142,6 +138,7 @@ main
       NOOSPHERE_INSTALLER_INTEGRATIONS: options.integrations ?? "",
       ...(options.fullAccess === undefined ? {} : { NOOSPHERE_BOOTSTRAP_FULL_ACCESS: options.fullAccess }),
       FIXTURE_TRACE: trace,
+      FIXTURE_VALIDATION: JSON.stringify(options.validation ?? { valid: true }),
       FIXTURE_SQL: sql,
       FIXTURE_PROBE: options.probe ?? "scoped\nf",
       FIXTURE_BEFORE_STOP: options.beforeStop ?? options.probe ?? "scoped\nf",
@@ -184,6 +181,34 @@ for (const [label, options] of [
     assert.ok(result.composeUnchanged);
   });
 }
+
+test("a host rejecting the previous installer hook stops before database or service changes", (t) => {
+  const validation = {
+    valid: false,
+    issues: [{ path: "plugins.entries.noosphere-memory.hooks", message: 'Unrecognized key: "allowPromptInjection"' }],
+  };
+  const result = installFixture(t, { openclaw: true, validation, completeEnv: true });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /plugins\.entries\.noosphere-memory\.hooks\.allowPromptInjection/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
+
+test("other validation errors stop the upgrade without logging the report", (t) => {
+  const validation = { valid: false, issues: [{ path: "other", message: "private_fixture_value" }] };
+  const result = installFixture(t, { openclaw: true, validation, completeEnv: true });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /openclaw config validate/);
+  assert.equal(result.trace, "");
+  assert.ok(result.composeUnchanged);
+});
+
+test("a fresh OpenClaw profile without a config file can proceed", (t) => {
+  const validation = { valid: false, error: { type: "cli_error", message: "file not found" } };
+  const result = installFixture(t, { openclaw: true, validation, completeEnv: true });
+  assert.equal(result.status, 42, result.output);
+  assert.equal(result.trace, "probe\npull\nprobe\nstop\nprobe");
+});
 
 test("invalid OpenClaw consent stops before any install or service change", (t) => {
   const result = installFixture(t, { openclaw: true, acceptCapabilities: "yes" });

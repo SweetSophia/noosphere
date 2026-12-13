@@ -103,6 +103,30 @@ run_openclaw() {
     openclaw "$@"
 }
 
+# Older guided installs wrote a hook field that newer hosts reject. Check the
+# effective host config before any transition. Never print raw validation data.
+preflight_openclaw_config() {
+  local report
+  if report=$(run_openclaw config validate --json 2>/dev/null); then
+    return 0
+  fi
+  # A first install has no config yet. Older CLIs may not offer JSON validation.
+  if jq -e '.error.message == "file not found" and (.issues | length) == 0' <<<"$report" >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! jq -e '.valid == false' <<<"$report" >/dev/null 2>&1; then
+    echo 'OpenClaw config validation unavailable. Check your host configuration before upgrading.' >&2
+    return 0
+  fi
+  if jq -e 'any(.issues[]?; .path == "plugins.entries.noosphere-memory.hooks"
+      and (.message | contains("allowPromptInjection")))' <<<"$report" >/dev/null 2>&1; then
+    echo 'OpenClaw rejected the legacy hook. Remove plugins.entries.noosphere-memory.hooks.allowPromptInjection, preserve existing grants, then run openclaw config validate and retry.' >&2
+  else
+    echo 'OpenClaw configuration is invalid. Run openclaw config validate, correct the reported issues and retry.' >&2
+  fi
+  return 1
+}
+
 install_openclaw_plugin() {
   local -a PLUGIN_INSTALL_ARGS
   PLUGIN_INSTALL_ARGS=(plugins install "$PLUGIN_SPEC" --force)
@@ -1846,6 +1870,10 @@ need sha256sum
 need flock
 need realpath
 need timeout
+
+if [[ "$NOOSPHERE_INSTALL_OPENCLAW" == true ]]; then
+  preflight_openclaw_config || exit 1
+fi
 
 if ! docker compose version >/dev/null 2>&1; then
   echo "Docker Compose v2 is required: docker compose" >&2
