@@ -1277,6 +1277,27 @@ exec 8>&-
 ! authorization_volume_marker_digest writer-authorized >/dev/null 2>&1
 [[ $(authorization_volume_marker_digest candidate-authorized) == "$source_marker_digest" ]]
 rm -f "$deferred_recovered_journal"
+# A later switch can inherit this earlier run's database-only source
+# authorization. Resuming that recovered journal must not grant writer access.
+jq --arg fingerprint "$(authorization_volume_fingerprint)" \
+  '.recoveredFromPhase = "preparing" | .phase = "recovered" |
+   .appWasRunning = false | .authorizationVolumeFingerprint = $fingerprint' \
+  "$saved_preparing_journal" > "$journal"
+chmod 0600 "$journal"
+prior_run_archive="$journal.recovered-$(jq -r '.runId' "$journal")"
+[[ $(jq -r '.runId' "$journal") != "$(jq -r '.runId' "$recovered_journal_saved")" ]]
+exec 8>"$installer_lock_path"
+flock -w 5 8
+if NOOSPHERE_A2B_LOCK_FD=8 NOOSPHERE_A2B_LOCK_PATH="$installer_lock_path" \
+  "$ROOT_DIR/scripts/switch-pgvector-compose.sh" "${switch_args[@]}" > "$recovered_failure_log" 2>&1; then
+  echo 'Database-only legacy recovery unexpectedly reported switch success' >&2
+  exit 1
+fi
+exec 8>&-
+[[ ! -f "$journal" && -f "$prior_run_archive" ]]
+[[ $(docker inspect "$app_container" --format '{{.State.Running}}') == false ]]
+[[ $(authorization_volume_marker_digest candidate-authorized) == "$source_marker_digest" ]]
+! authorization_volume_marker_digest writer-authorized >/dev/null 2>&1
 install -m 600 "$recovered_journal_saved" "$journal"
 docker run --rm --network none --platform "$PLATFORM" \
   --mount "type=volume,source=$authorization_volume,target=/authorization" \

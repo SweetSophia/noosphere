@@ -799,9 +799,23 @@ normalize_legacy_authorization_state() {
   local expected_image=$1 writer_policy=$2 target_platform=${3:-${platform:-$(engine_platform)}}
   local writer_present=false
   assert_legacy_authorization_state "$expected_image" "$writer_policy" "$target_platform"
-  if authorization_marker_path_present "$WRITER_MARKER" "$target_platform"; then
-    writer_present=true
-  fi
+  case "$writer_policy" in
+    required) writer_present=true ;;
+    optional)
+      # A Docker failure must never be treated as an absent writer marker.
+      writer_present=$(docker run --rm --network none --platform "$target_platform" \
+        --mount "type=volume,source=$authorization_volume,target=/authorization,readonly" \
+        --mount type=tmpfs,destination=/var/lib/postgresql/data \
+        --entrypoint sh "$CANDIDATE_IMAGE" -ceu \
+        'if [ -e "/authorization/$1" ] || [ -L "/authorization/$1" ]; then echo true; else echo false; fi' \
+        -- "$WRITER_MARKER") || die 'could not inspect source writer authorization'
+      case "$writer_present" in
+        true) assert_legacy_authorization_state "$expected_image" required "$target_platform" ;;
+        false) assert_legacy_authorization_state "$expected_image" absent "$target_platform" ;;
+        *) die 'unknown source writer authorization state' ;;
+      esac
+      ;;
+  esac
   if [[ "$writer_present" == true ]]; then
     publish_authorization_marker "$AUTH_MARKER" "$expected_image" "$target_platform"
     publish_authorization_marker "$WRITER_MARKER" "$expected_image" "$target_platform"
@@ -1521,6 +1535,18 @@ attempt_source_recovery() (
     assert_container_volume_mount "$db_container"
     assert_image_identity "$db_container" "$SOURCE_IMAGE" source false
     assert_compose_authorization_gate "$SOURCE_IMAGE"
+    if [[ "$restart_app_after_switch" == true && "$app_was_running" == false ]]; then
+      # Older recovered journals can bind a prior run's volume with either
+      # source writer policy. Do not grant or revoke access based on app state.
+      local bound_fingerprint
+      bound_fingerprint=$(jq -er '.authorizationVolumeFingerprint' "$journal") || return 1
+      [[ $(authorization_volume_fingerprint) == "$bound_fingerprint" ]] ||
+        die 'recovered source authorization volume changed'
+      assert_stale_authorization_volume optional
+      normalize_legacy_authorization_state "$SOURCE_IMAGE" optional
+      assert_app_writer_not_running 'originally stopped source app restarted unexpectedly'
+      return 0
+    fi
     authorize_source_marker
     assert_stale_authorization_volume "$restart_app_after_switch"
     if [[ "$restart_app_after_switch" == true ]]; then
