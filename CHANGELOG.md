@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.15.4] - 2026-12-13
+## [1.15.4] - 2026-12-14
 
 This patch updates the application, the five npm packages, the Hermes
 provider and the guided installer together.
