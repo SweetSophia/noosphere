@@ -63,18 +63,40 @@ export function validateSlug(slug: string): { ok: true; slug: string } | { ok: f
   return { ok: true, slug: trimmed };
 }
 
-/**
- * Sanitize an author name to prevent HTML injection and spoofing.
- */
+// Drop complete tags while retaining their inner text. Ignore delimiters
+// inside quoted attribute values, e.g. <span title="a < b">.
+export function plainTextLabel(value: string): string {
+  let text = "";
+  let start = 0;
+  let tagStart = -1;
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char === "<") {
+      tagStart = i;
+    } else if (tagStart !== -1 && char === "=") {
+      let next = i + 1;
+      while (next < value.length && /\s/.test(value[next])) next++;
+      const quote = value[next];
+      if (quote === '"' || quote === "'") {
+        const end = value.indexOf(quote, next + 1);
+        if (end !== -1) i = end;
+      }
+    } else if (tagStart !== -1 && char === ">") {
+      text += value.slice(start, tagStart);
+      start = i + 1;
+      tagStart = -1;
+    }
+  }
+  // Malformed or unfinished tags must never leave a delimiter in the label.
+  return (text + value.slice(start)).replace(/[<>]/g, "").trim();
+}
+
 export function sanitizeAuthorName(
   raw: string | undefined | null,
   maxLength: number = ARTICLE_LIMITS.maxAuthorNameLength
 ): string {
-  if (!raw) return "";
-  return raw
-    .replace(/<[^>]*>/g, "")
-    .trim()
-    .slice(0, maxLength);
+  if (typeof raw !== "string") return "";
+  return plainTextLabel(raw).slice(0, maxLength);
 }
 
 /**
