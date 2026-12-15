@@ -1,6 +1,6 @@
 # Noosphere Memory for Kilo Code
 
-> [Noosphere 1.15.5](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5) · [Installation instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install)
+> [Noosphere 1.15.6](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6) · [Installation instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install)
 
 Connect Kilo Code to self-hosted Noosphere memory. Recall relevant knowledge,
 save draft memories with explicit tools, and optionally enable idle auto-save.
@@ -9,7 +9,7 @@ save draft memories with explicit tools, and optionally enable idle auto-save.
 
 You need a running Noosphere instance and a dedicated Kilo Code WRITE key. For a
 new local setup, select Kilo Code in the [guided installer](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#guided-installation)
-after confirming the [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+after confirming the [v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
 has all six installer assets. The [auditable download](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#auditable-download)
 explains checksum verification.
 
@@ -21,7 +21,7 @@ for remote setup and configuration details.
 ## Install
 
 ```bash
-npm install -g @sweetsophia/kilocode-noosphere-memory@1.15.5
+npm install -g @sweetsophia/kilocode-noosphere-memory@1.15.6
 ```
 
 Add it to `~/.config/kilo/kilo.json`:
@@ -29,7 +29,7 @@ Add it to `~/.config/kilo/kilo.json`:
 ```json
 {
   "plugin": [
-    "@sweetsophia/kilocode-noosphere-memory@1.15.5"
+    "@sweetsophia/kilocode-noosphere-memory@1.15.6"
   ]
 }
 ```
@@ -37,7 +37,7 @@ Add it to `~/.config/kilo/kilo.json`:
 You can also install it with Kilo's plugin command:
 
 ```bash
-kilo plugin @sweetsophia/kilocode-noosphere-memory@1.15.5 --global
+kilo plugin @sweetsophia/kilocode-noosphere-memory@1.15.6 --global
 ```
 
 Or configure it with explicit options:
@@ -46,7 +46,7 @@ Or configure it with explicit options:
 {
   "plugin": [
     [
-      "@sweetsophia/kilocode-noosphere-memory@1.15.5",
+      "@sweetsophia/kilocode-noosphere-memory@1.15.6",
       {
         "baseUrl": "http://127.0.0.1:6578",
         "autoRecall": true,
@@ -155,20 +155,20 @@ Use this for stable project facts, decisions, runbooks, and recurring fixes. Do 
 
 ## Verified guided install
 
-For a new local setup, first confirm the [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+For a new local setup, first confirm the [v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
 has all six installer assets. This pinned launcher verifies its SHA-256 before
 execution; see the [GitHub installation guide](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md)
 for upgrade behavior and other installation paths.
 
 The source-pinned command below installs the **1.15.0 application and kilocode package**,
-not 1.15.5: both follow the source launcher's embedded release version. To
-install the coordinated 1.15.5 set, use the packaged launcher from the 1.15.5
+not 1.15.6: both follow the source launcher's embedded release version. To
+install the coordinated 1.15.6 set, use the packaged launcher from the 1.15.6
 release assets; the explicit npm command earlier on this page selects the
-1.15.5 adapter when only the adapter needs installing.
+1.15.6 adapter when only the adapter needs installing.
 
 ```bash
-# Installer commit: aa618aab7b3ccae37123786e1a90323342abfa13
-# Expected SHA-256: cf6a2a8659bb4a0cf6757b07803a06a74751633a1e50b5bffe2619af816a9be7
+# Installer commit: 5664cac4055423124a6a0bd0b2953c1f6fc4e09b
+# Expected SHA-256: aa8e8ba067e958bb3cb283d0495ce0be04b6e12fd32d209496ed9cadd1abbc56
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -176,10 +176,10 @@ release assets; the explicit npm command earlier on this page selects the
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'cf6a2a8659bb4a0cf6757b07803a06a74751633a1e50b5bffe2619af816a9be7' "$installer" | sha256sum -c -
-  printf '%s  %s\n' 'e967f08677cdd9de0c3195745784902821c1c6b2e6324fe976ea98c0242ed8bb' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5664cac4055423124a6a0bd0b2953c1f6fc4e09b/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5664cac4055423124a6a0bd0b2953c1f6fc4e09b/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'aa8e8ba067e958bb3cb283d0495ce0be04b6e12fd32d209496ed9cadd1abbc56' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'aaf57bd834862e74107d73ab68a3ff6753dc8aef4b500b9ce7ccfa4e5a205fa6' "$backend" | sha256sum -c -
   bash "$installer" --non-interactive --with kilocode
 )
 ```

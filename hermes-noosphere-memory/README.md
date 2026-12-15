@@ -1,8 +1,8 @@
 # Noosphere Memory Provider for Hermes Agent
 
-> **1.15.5 release candidate.** Wait for the
-> [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
-> and all six installer assets before using the 1.15.5 commands below.
+> Before using the 1.15.6 commands below, confirm that the
+> [v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
+> includes all six installer assets.
 > For a current installation, follow the
 > [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
@@ -64,25 +64,25 @@ environment file, and configures the provider. Keeping the launcher command in
 the release-owned installation guide avoids a circular bundle-to-launcher pin.
 
 The source-pinned launcher in that guide intentionally fetches the **1.15.0**
-Hermes archive. For the coordinated 1.15.5 provider, use `install-hermes.sh`
-from the verified release bundle below, or the packaged 1.15.5 release launcher.
+Hermes archive. For the coordinated 1.15.6 provider, use `install-hermes.sh`
+from the verified release bundle below, or the packaged 1.15.6 release launcher.
 
 Work VM that already has Hermes and later wants llama.cpp hybrid retrieval on
 the installer runtime:
 https://github.com/SweetSophia/noosphere/blob/master/docs/HERMES-INSTALLER-HYBRID.md
 (the standalone Hermes tarball does not include `docs/`).
 
-## Install the 1.15.5 Release Bundle
+## Install the 1.15.6 Release Bundle
 
 The coordinated Noosphere release attaches a deterministic Hermes provider
 bundle and checksum to the main GitHub release:
 
 ```bash
-curl -fsSLO https://github.com/SweetSophia/noosphere/releases/download/v1.15.5/hermes-noosphere-memory-1.15.5.tar.gz
-curl -fsSLO https://github.com/SweetSophia/noosphere/releases/download/v1.15.5/hermes-noosphere-memory-1.15.5.tar.gz.sha256
-sha256sum --check hermes-noosphere-memory-1.15.5.tar.gz.sha256
-tar -xzf hermes-noosphere-memory-1.15.5.tar.gz
-cd hermes-noosphere-memory-1.15.5
+curl -fsSLO https://github.com/SweetSophia/noosphere/releases/download/v1.15.6/hermes-noosphere-memory-1.15.6.tar.gz
+curl -fsSLO https://github.com/SweetSophia/noosphere/releases/download/v1.15.6/hermes-noosphere-memory-1.15.6.tar.gz.sha256
+sha256sum --check hermes-noosphere-memory-1.15.6.tar.gz.sha256
+tar -xzf hermes-noosphere-memory-1.15.6.tar.gz
+cd hermes-noosphere-memory-1.15.6
 ./install-hermes.sh
 ```
 
@@ -92,7 +92,7 @@ Use this path to clone the Noosphere repository and run the helper script that
 copies the Hermes plugin and setup skill into the active Hermes profile:
 
 ```bash
-git clone --branch v-hermes-1.15.5 --depth 1 https://github.com/SweetSophia/noosphere.git
+git clone --branch v-hermes-1.15.6 --depth 1 https://github.com/SweetSophia/noosphere.git
 cd noosphere/hermes-noosphere-memory
 ./install-hermes.sh
 ```

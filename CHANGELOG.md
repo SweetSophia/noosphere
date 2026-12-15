@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.6] - Unreleased
+
+### Security
+- Remove leftover angle brackets from author names and uploaded image
+  descriptions, including when markup is incomplete. Keep quoted tag
+  attributes out of both labels.
+- Escape Markdown punctuation in uploaded image descriptions so a caption
+  cannot insert a second image or break the original image link.
+
+### Changed
+- Document the five coordinated npm packages and three separately versioned
+  dependencies. Verify the exact adapter versions loaded by OpenCode and
+  Kilo Code during release checks.
+
 ## [1.15.5] - 2026-12-15
 
 This patch carries forward the installer, application and integration fixes
@@ -778,6 +792,7 @@ changes.
   history (`git log v1.8.0..v1.9.0`) for the full set of changes.
 
 [Unreleased]: https://github.com/SweetSophia/noosphere/compare/v1.15.5...HEAD
+[1.15.6]: https://github.com/SweetSophia/noosphere/compare/v1.15.5...HEAD
 [1.15.5]: https://github.com/SweetSophia/noosphere/compare/v1.15.4...v1.15.5
 [1.15.4]: https://github.com/SweetSophia/noosphere/compare/v1.15.3...v1.15.4
 [1.15.3]: https://github.com/SweetSophia/noosphere/compare/v1.15.2...v1.15.3

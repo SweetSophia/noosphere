@@ -227,7 +227,7 @@ container with `--add-host host.docker.internal:host-gateway` against
 
 ## Worker diagnostic log retention (separate from release publication)
 
-The repository Compose templates and the 1.15.5 guided installer cap the
+The repository Compose templates and guided installers since 1.15.5 cap the
 `hybrid-worker` service's Docker
 diagnostics with `max-size: "10m"` and `max-file: "3"`, and pin the
 `json-file` driver so the cap applies even when the daemon default differs.
