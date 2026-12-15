@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.5] - 2026-12-15
+
+This patch carries forward the installer, application and integration fixes
+listed under [1.15.4]. The 1.15.4 container image was published, but npm
+publication stopped before the first package and no GitHub Release followed.
+Users upgrading from 1.15.3 can skip 1.15.4.
+
+### Changed
+- Use npm Trusted Publishing for the five coordinated npm packages. Only
+  publication jobs request short-lived GitHub credentials. They check each
+  verified tarball's identity and SHA-512 before publishing with provenance.
+
 ## [1.15.4] - 2026-12-14
 
 This patch updates the application, the five npm packages, the Hermes
@@ -765,7 +777,8 @@ changes.
   backfill pipeline, and the memory provider refactor. Refer to the commit
   history (`git log v1.8.0..v1.9.0`) for the full set of changes.
 
-[Unreleased]: https://github.com/SweetSophia/noosphere/compare/v1.15.4...HEAD
+[Unreleased]: https://github.com/SweetSophia/noosphere/compare/v1.15.5...HEAD
+[1.15.5]: https://github.com/SweetSophia/noosphere/compare/v1.15.4...v1.15.5
 [1.15.4]: https://github.com/SweetSophia/noosphere/compare/v1.15.3...v1.15.4
 [1.15.3]: https://github.com/SweetSophia/noosphere/compare/v1.15.2...v1.15.3
 [1.15.2]: https://github.com/SweetSophia/noosphere/compare/v1.15.1...v1.15.2

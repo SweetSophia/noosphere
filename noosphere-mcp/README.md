@@ -1,8 +1,8 @@
 # Noosphere MCP
 
-> **1.15.4 release candidate.** Wait for the
-> [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
-> and all six installer assets before using the 1.15.4 commands below.
+> **1.15.5 release candidate.** Wait for the
+> [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+> and all six installer assets before using the 1.15.5 commands below.
 > For a current installation, follow the
 > [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
@@ -14,13 +14,13 @@ wiki. This stdio server includes a guided Codex CLI installer and skill.
 You need Node.js 22 or newer, a trusted Codex CLI with MCP support on your
 `PATH`, a running Noosphere instance, and a permission-scoped API key. New to
 Noosphere? Start with the [guided installation on GitHub](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#guided-installation).
-Check that the coordinated [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+Check that the coordinated [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
 exists before using any version-pinned command or client configuration below.
 
 Install the MCP launcher and user-level Codex skill from a trusted shell:
 
 ```bash
-npx -y @sweetsophia/noosphere-mcp@1.15.4 install-codex
+npx -y @sweetsophia/noosphere-mcp@1.15.5 install-codex
 ```
 
 The installer:
@@ -81,7 +81,7 @@ Run the server directly through an MCP client that supports stdio:
 
 ```text
 command: npx
-args: -y @sweetsophia/noosphere-mcp@1.15.4
+args: -y @sweetsophia/noosphere-mcp@1.15.5
 ```
 
 Pass credentials through the MCP process environment; do not embed them in repository configuration.

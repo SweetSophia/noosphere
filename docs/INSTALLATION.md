@@ -28,8 +28,8 @@ itself publish those artifacts.
 
 Use the [packaged launcher](#packaged-launcher) to install the published
 1.15.3 image and integrations. The [verified two-file download](#auditable-download)
-targets the 1.15.4 candidate and must wait for publication. Its source launcher
-selects 1.15.4 for the image and OpenClaw and retains the **1.15.0** pins for
+targets the 1.15.5 candidate and must wait for publication. Its source launcher
+selects 1.15.5 for the image and OpenClaw and retains the **1.15.0** pins for
 Hermes, OpenCode and Kilo Code.
 
 The installer can prompt through `/dev/tty`. It:
@@ -147,7 +147,7 @@ It is never enabled by default.
 
 For OpenClaw 2026.11.10, review [plugin consent and conversation
 permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
-before using the 1.15.4 installer. The published 1.15.3 installer still
+before using the 1.15.5 installer. The published 1.15.3 installer still
 writes the older hook setting. Use `--core-only` and configure the plugin
 separately on hosts that reject that setting.
 
@@ -178,8 +178,8 @@ queries, decline OpenClaw or add `--core-only` and keep `autoRecall: false`
 locally. Review [OpenClaw permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
 before accepting the prompt.
 
-The command below targets the **1.15.4 release candidate**. Wait for the
-coordinated [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+The command below targets the **1.15.5 release candidate**. Wait for the
+coordinated [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
 and all six installer assets before using it. For the published version,
 use the [1.15.3 packaged launcher](#packaged-launcher).
 
@@ -201,11 +201,11 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'faeea21fd332cb16dd425ba9dd2f562041c5d2b1ed1e122a209b7af054bbe983' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5833cac9d1b8718bb99f0fb234f79caf254a5e4c93057f5026d666a2fbf80acb' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'cf6a2a8659bb4a0cf6757b07803a06a74751633a1e50b5bffe2619af816a9be7' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'e967f08677cdd9de0c3195745784902821c1c6b2e6324fe976ea98c0242ed8bb' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.5}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.5}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.5}" bash "$installer"
 )
 ```
 

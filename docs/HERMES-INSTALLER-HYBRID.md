@@ -1,8 +1,8 @@
 # Work VM: Hermes + installer runtime + llama.cpp hybrid
 
-> **1.15.4 release candidate.** Wait for the
-> [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
-> and all six installer assets before using the 1.15.4 commands below.
+> **1.15.5 release candidate.** Wait for the
+> [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+> and all six installer assets before using the 1.15.5 commands below.
 > For a current installation, follow the
 > [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
@@ -87,11 +87,11 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'faeea21fd332cb16dd425ba9dd2f562041c5d2b1ed1e122a209b7af054bbe983' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5833cac9d1b8718bb99f0fb234f79caf254a5e4c93057f5026d666a2fbf80acb' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'cf6a2a8659bb4a0cf6757b07803a06a74751633a1e50b5bffe2619af816a9be7' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'e967f08677cdd9de0c3195745784902821c1c6b2e6324fe976ea98c0242ed8bb' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.5}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.5}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.5}" bash "$installer"
 )
 ```
 
@@ -102,14 +102,14 @@ Say Yes to Hermes. Say No to any other detected CLI you do not want mutated.
 Same checksum block, last line:
 
 ```bash
-NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with hermes
+NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.5}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.5}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.5}" bash "$installer" --non-interactive --with hermes
 ```
 
 The audited source download deliberately installs the **1.15.0 Hermes provider**
 (and 1.15.0 OpenCode/Kilo Code packages if selected), despite selecting the
-1.15.4 application image. For the coordinated 1.15.4 provider, use
-[`install-hermes.sh` from the verified 1.15.4 bundle](../hermes-noosphere-memory/README.md#install-the-1154-release-bundle)
-after provisioning the runtime, or use the packaged launcher from the 1.15.4
+1.15.5 application image. For the coordinated 1.15.5 provider, use
+[`install-hermes.sh` from the verified 1.15.5 bundle](../hermes-noosphere-memory/README.md#install-the-1155-release-bundle)
+after provisioning the runtime, or use the packaged launcher from the 1.15.5
 release assets. The source-download command does not fetch that release launcher.
 
 `--non-interactive` without `--with` or `--core-only` exits 2. No TTY and no
@@ -245,13 +245,13 @@ Never `docker compose` from a git clone. Never re-run `init`.
 
 ```bash
 set -e
-git clone --branch v1.15.4 --depth 1 https://github.com/SweetSophia/noosphere.git ~/src/noosphere-scripts
+git clone --branch v1.15.5 --depth 1 https://github.com/SweetSophia/noosphere.git ~/src/noosphere-scripts
 cd ~/src/noosphere-scripts
-test "$(git rev-parse v1.15.4^{commit})" = "$(git rev-parse HEAD)"
+test "$(git rev-parse v1.15.5^{commit})" = "$(git rev-parse HEAD)"
 npm ci
 ```
 
-That commit is the release commit for `v1.15.4`. `npm ci` is for activators only. Do not run
+That commit is the release commit for `v1.15.5`. `npm ci` is for activators only. Do not run
 Compose from this clone.
 
 ### 4.2 Snapshot

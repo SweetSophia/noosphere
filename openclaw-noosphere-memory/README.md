@@ -1,8 +1,8 @@
 # Noosphere Memory for OpenClaw
 
-> **1.15.4 release candidate.** Wait for the
-> [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
-> and all six installer assets before using the 1.15.4 commands below.
+> **1.15.5 release candidate.** Wait for the
+> [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+> and all six installer assets before using the 1.15.5 commands below.
 > For a current installation, follow the
 > [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
@@ -13,7 +13,7 @@ save draft memories, and optionally inject recalled context into prompts.
 
 You need a running Noosphere instance and a dedicated OpenClaw WRITE key. For a
 new local setup, select OpenClaw in the [guided installer](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#guided-installation)
-after confirming the [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+after confirming the [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
 has all six installer assets. The [auditable download](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#auditable-download)
 explains checksum verification.
 
@@ -21,7 +21,7 @@ If Noosphere is already running, create an OpenClaw-specific WRITE key at
 `/wiki/admin/keys` (not the bootstrap ADMIN key), then install the plugin:
 
 ```bash
-openclaw plugins install npm:@sweetsophia/openclaw-noosphere-memory@1.15.4 --pin
+openclaw plugins install npm:@sweetsophia/openclaw-noosphere-memory@1.15.5 --pin
 ```
 
 If the host asks for capability consent, review the package and repeat the
@@ -161,7 +161,7 @@ exclude private agent/project memory that other agents must not see.
 
 ## Verified guided install
 
-For a new local setup, first confirm the [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+For a new local setup, first confirm the [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
 has all six installer assets. This pinned launcher verifies its SHA-256 before
 execution; see the [GitHub installation guide](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md)
 for upgrade behavior and other installation paths.
@@ -184,8 +184,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 5725c967f6e45372edb6be16d1b269918bcbf31e
-# Expected SHA-256: faeea21fd332cb16dd425ba9dd2f562041c5d2b1ed1e122a209b7af054bbe983
+# Installer commit: aa618aab7b3ccae37123786e1a90323342abfa13
+# Expected SHA-256: cf6a2a8659bb4a0cf6757b07803a06a74751633a1e50b5bffe2619af816a9be7
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -193,11 +193,11 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'faeea21fd332cb16dd425ba9dd2f562041c5d2b1ed1e122a209b7af054bbe983' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5833cac9d1b8718bb99f0fb234f79caf254a5e4c93057f5026d666a2fbf80acb' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.4}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.4}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.4}" bash "$installer" --non-interactive --with openclaw
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'cf6a2a8659bb4a0cf6757b07803a06a74751633a1e50b5bffe2619af816a9be7' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'e967f08677cdd9de0c3195745784902821c1c6b2e6324fe976ea98c0242ed8bb' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.5}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.5}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.5}" bash "$installer" --non-interactive --with openclaw
 )
 ```
 
@@ -206,14 +206,14 @@ before running this block. The version-bound default does not reuse a persisted 
 Package releases use package-specific tag prefixes so independent packages do
 not trigger each other's publish jobs:
 
-- `v-openclaw-1.15.4` publishes `@sweetsophia/noosphere-injected-memory@1.15.4`
-  first, then `@sweetsophia/openclaw-noosphere-memory@1.15.4` after exact
+- `v-openclaw-1.15.5` publishes `@sweetsophia/noosphere-injected-memory@1.15.5`
+  first, then `@sweetsophia/openclaw-noosphere-memory@1.15.5` after exact
   integrity readback
-- `v-opencode-1.15.4` publishes `@sweetsophia/opencode-noosphere-memory@1.15.4`
-- `v-kilocode-1.15.4` publishes `@sweetsophia/kilocode-noosphere-memory@1.15.4`
-- `v-mcp-1.15.4` publishes `@sweetsophia/noosphere-mcp@1.15.4`
-- `v-hermes-1.15.4` produces the deterministic Hermes workflow artifact; the
-  trusted release publisher attaches that archive and checksum to `v1.15.4`
+- `v-opencode-1.15.5` publishes `@sweetsophia/opencode-noosphere-memory@1.15.5`
+- `v-kilocode-1.15.5` publishes `@sweetsophia/kilocode-noosphere-memory@1.15.5`
+- `v-mcp-1.15.5` publishes `@sweetsophia/noosphere-mcp@1.15.5`
+- `v-hermes-1.15.5` produces the deterministic Hermes workflow artifact; the
+  trusted release publisher attaches that archive and checksum to `v1.15.5`
   after independent readback
 
 New plugin packages should add their own `v-{package}-*` tag prefix in CI before
