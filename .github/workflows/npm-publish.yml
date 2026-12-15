@@ -60,10 +60,11 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   package-check:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -92,7 +93,6 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
           cache: npm
           cache-dependency-path: ${{ matrix.package.dir }}/package-lock.json
 
@@ -160,12 +160,18 @@ jobs:
         if: matrix.package.dir == 'opencode-noosphere-memory' || matrix.package.dir == 'kilocode-noosphere-memory'
         run: node ../vendor/toml5-candidate/public-consumers.mjs "$RUNNER_TEMP/adapter-package" "$RUNNER_TEMP/adapter-consumers" "${{ matrix.package.dir }}"
 
-  publish_helper:
+  verify_helper:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
-      startsWith(github.ref, 'refs/tags/v-openclaw-') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_openclaw)
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-openclaw-')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_openclaw)
+    outputs: &publication-outputs
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+      version: ${{ steps.stage.outputs.version }}
     defaults:
       run:
         working-directory: noosphere-injected-memory
@@ -179,7 +185,6 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
           cache: npm
           cache-dependency-path: noosphere-injected-memory/package-lock.json
 
@@ -212,23 +217,34 @@ jobs:
           echo "filename=$filename" >> "$GITHUB_OUTPUT"
           echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
 
-      - name: Publish helper or verify exact prior publication
+      - &stage
+        name: Stage the verified tarball
+        id: stage
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          LOCAL_INTEGRITY: ${{ steps.pack.outputs.integrity }}
           TARBALL: ${{ steps.pack.outputs.filename }}
         run: |
-          package=$(node -p 'require("./package.json").name')
-          version=$(node -p 'require("./package.json").version')
-          bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh" \
-            "$TARBALL" "${package}@${version}" "$LOCAL_INTEGRITY"
+          mkdir "$RUNNER_TEMP/verified"
+          cp -- "$TARBALL" "$RUNNER_TEMP/verified/package.tgz"
+          echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
 
-  publish_openclaw:
-    needs: [package-check, publish_helper]
+      - &upload
+        name: Upload the verified tarball
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified/package.tgz
+          if-no-files-found: error
+
+  verify_openclaw:
+    permissions:
+      contents: read
+    needs: package-check
     runs-on: ubuntu-latest
     if: |
-      startsWith(github.ref, 'refs/tags/v-openclaw-') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_openclaw)
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-openclaw-')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_openclaw)
+    outputs: *publication-outputs
     defaults:
       run:
         working-directory: openclaw-noosphere-memory
@@ -242,7 +258,6 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
           cache: npm
           cache-dependency-path: openclaw-noosphere-memory/package-lock.json
 
@@ -307,23 +322,18 @@ jobs:
           TARBALL: ${{ steps.pack.outputs.filename }}
         run: bash ../scripts/test-openclaw-package.sh "$TARBALL"
 
-      - name: Publish OpenClaw or verify exact prior publication
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          LOCAL_INTEGRITY: ${{ steps.pack.outputs.integrity }}
-          TARBALL: ${{ steps.pack.outputs.filename }}
-        run: |
-          package=$(node -p 'require("./package.json").name')
-          version=$(node -p 'require("./package.json").version')
-          bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh" \
-            "$TARBALL" "${package}@${version}" "$LOCAL_INTEGRITY"
+      - *stage
+      - *upload
 
-  publish_opencode:
+  verify_opencode:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
-      startsWith(github.ref, 'refs/tags/v-opencode-') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_opencode)
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-opencode-')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_opencode)
+    outputs: *publication-outputs
     defaults:
       run:
         working-directory: opencode-noosphere-memory
@@ -337,7 +347,6 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
           cache: npm
           cache-dependency-path: opencode-noosphere-memory/package-lock.json
 
@@ -400,23 +409,18 @@ jobs:
       - name: Qualify the exact tarball to publish
         run: node ../vendor/toml5-candidate/public-consumers.mjs "$RUNNER_TEMP/opencode-package" "$RUNNER_TEMP/opencode-consumers" opencode-noosphere-memory
 
-      - name: Publish packed artifact or verify exact prior publication
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          LOCAL_INTEGRITY: ${{ steps.pack.outputs.integrity }}
-          TARBALL: ${{ steps.pack.outputs.filename }}
-        run: |
-          package=$(node -p 'require("./package.json").name')
-          version=$(node -p 'require("./package.json").version')
-          bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh" \
-            "$TARBALL" "${package}@${version}" "$LOCAL_INTEGRITY"
+      - *stage
+      - *upload
 
-  publish_kilocode:
+  verify_kilocode:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
-      startsWith(github.ref, 'refs/tags/v-kilocode-') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_kilocode)
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-kilocode-')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_kilocode)
+    outputs: *publication-outputs
     defaults:
       run:
         working-directory: kilocode-noosphere-memory
@@ -430,7 +434,6 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
           cache: npm
           cache-dependency-path: kilocode-noosphere-memory/package-lock.json
 
@@ -493,26 +496,18 @@ jobs:
       - name: Qualify the exact tarball to publish
         run: node ../vendor/toml5-candidate/public-consumers.mjs "$RUNNER_TEMP/kilocode-package" "$RUNNER_TEMP/kilocode-consumers" kilocode-noosphere-memory
 
-      - name: Publish packed artifact or verify exact prior publication
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          LOCAL_INTEGRITY: ${{ steps.pack.outputs.integrity }}
-          TARBALL: ${{ steps.pack.outputs.filename }}
-        run: |
-          package=$(node -p 'require("./package.json").name')
-          version=$(node -p 'require("./package.json").version')
-          bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh" \
-            "$TARBALL" "${package}@${version}" "$LOCAL_INTEGRITY"
+      - *stage
+      - *upload
 
-  publish_mcp:
+  verify_mcp:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
-      startsWith(github.ref, 'refs/tags/v-mcp-') ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-mcp-')) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_mcp)
-    concurrency:
-      group: npm-publish-noosphere-mcp
-      cancel-in-progress: false
+    outputs: *publication-outputs
     defaults:
       run:
         working-directory: noosphere-mcp
@@ -526,7 +521,6 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
           cache: npm
           cache-dependency-path: noosphere-mcp/package-lock.json
 
@@ -592,13 +586,102 @@ jobs:
           echo "filename=$filename" >> "$GITHUB_OUTPUT"
           echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
 
-      - name: Publish packed artifact or verify exact prior publication
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          LOCAL_INTEGRITY: ${{ steps.pack.outputs.integrity }}
-          TARBALL: ${{ steps.pack.outputs.filename }}
+      - *stage
+      - *upload
+
+  publish_helper:
+    needs: verify_helper
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARTIFACT_ID: ${{ needs.verify_helper.outputs.artifact-id }}
+      LOCAL_INTEGRITY: ${{ needs.verify_helper.outputs.integrity }}
+      TARGET: "@sweetsophia/noosphere-injected-memory@${{ needs.verify_helper.outputs.version }}"
+    steps: &publish-steps
+      - name: Check out only the publication scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/publish-npm-artifact.sh
+            /scripts/verify-npm-publication-integrity.sh
+
+      - name: Set up Node.js with an OIDC-capable npm
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+
+      - name: Require a single artifact ID and GitHub OIDC
         run: |
-          package=$(node -p 'require("./package.json").name')
-          version=$(node -p 'require("./package.json").version')
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_URL"
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+
+      - name: Download the verified tarball by ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ env.ARTIFACT_ID }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: ${{ runner.temp }}/verified
+
+      - name: Publish via npm Trusted Publishing and verify registry integrity
+        run: |
           bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh" \
-            "$TARBALL" "${package}@${version}" "$LOCAL_INTEGRITY"
+            "$RUNNER_TEMP/verified/package.tgz" "$TARGET" "$LOCAL_INTEGRITY"
+
+  publish_openclaw:
+    needs: [verify_openclaw, publish_helper]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARTIFACT_ID: ${{ needs.verify_openclaw.outputs.artifact-id }}
+      LOCAL_INTEGRITY: ${{ needs.verify_openclaw.outputs.integrity }}
+      TARGET: "@sweetsophia/openclaw-noosphere-memory@${{ needs.verify_openclaw.outputs.version }}"
+    steps: *publish-steps
+
+  publish_opencode:
+    needs: verify_opencode
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARTIFACT_ID: ${{ needs.verify_opencode.outputs.artifact-id }}
+      LOCAL_INTEGRITY: ${{ needs.verify_opencode.outputs.integrity }}
+      TARGET: "@sweetsophia/opencode-noosphere-memory@${{ needs.verify_opencode.outputs.version }}"
+    steps: *publish-steps
+
+  publish_kilocode:
+    needs: verify_kilocode
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARTIFACT_ID: ${{ needs.verify_kilocode.outputs.artifact-id }}
+      LOCAL_INTEGRITY: ${{ needs.verify_kilocode.outputs.integrity }}
+      TARGET: "@sweetsophia/kilocode-noosphere-memory@${{ needs.verify_kilocode.outputs.version }}"
+    steps: *publish-steps
+
+  publish_mcp:
+    needs: verify_mcp
+    runs-on: ubuntu-latest
+    concurrency:
+      group: npm-publish-noosphere-mcp
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARTIFACT_ID: ${{ needs.verify_mcp.outputs.artifact-id }}
+      LOCAL_INTEGRITY: ${{ needs.verify_mcp.outputs.integrity }}
+      TARGET: "@sweetsophia/noosphere-mcp@${{ needs.verify_mcp.outputs.version }}"
+    steps: *publish-steps

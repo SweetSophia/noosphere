@@ -20,6 +20,44 @@ For version `X.Y.Z`, all of these must identify the same merge commit:
 OpenClaw version-bound installer command, and Compose defaults must agree before
 any tag is created.
 
+## Set up npm Trusted Publishing
+
+Wait until the workflow is merged and the release is ready. Each new npm
+connection needs its first successful publication [within two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry).
+An npm package maintainer must open **Settings → Trusted publishing → GitHub Actions**
+on each package. Keep account 2FA enabled.
+
+- [Injected memory](https://www.npmjs.com/package/@sweetsophia/noosphere-injected-memory)
+- [OpenClaw](https://www.npmjs.com/package/@sweetsophia/openclaw-noosphere-memory)
+- [OpenCode](https://www.npmjs.com/package/@sweetsophia/opencode-noosphere-memory)
+- [Kilo Code](https://www.npmjs.com/package/@sweetsophia/kilocode-noosphere-memory)
+- [MCP](https://www.npmjs.com/package/@sweetsophia/noosphere-mcp)
+
+| Setting | Value |
+| --- | --- |
+| Organization or user | `SweetSophia` |
+| Repository | `noosphere` |
+| Workflow filename | `npm-publish.yml` |
+| Environment | Leave blank |
+| Allowed action | Direct `npm publish` |
+
+Check all saved fields before pushing tags. The OpenClaw tag needs **both**
+the helper and plugin connections. Only the publication jobs request OIDC
+credentials. They download the verified artifact by ID and check its identity
+and SHA-512 before publication. Manual dispatch is restricted to `master`.
+Use it only if the selected commit is the reviewed release commit.
+
+On failure, check the package's connection, expiry and workflow filename.
+If an artifact is missing, rerun the whole workflow within GitHub's
+[30-day rerun window](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+A rerun uses the original commit, so tags from before this migration still
+run the old workflow. After the window closes, prepare a new reviewed release
+or obtain separate approval for recovery at the original SHA. Leave existing
+tags intact. After publication, check npm's trusted publisher
+and provenance commit for every package against the release SHA.
+The separate `toml-candidate.yml` workflow still references `NPM_TOKEN`.
+Review its requirements before retiring any shared secret.
+
 ## Pre-publication gate
 
 Before cutting a release tag, change that version's changelog heading from

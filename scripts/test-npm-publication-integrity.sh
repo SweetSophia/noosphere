@@ -60,7 +60,7 @@ for arg in "$@"; do
     *@*) requested="$arg"; break ;;
   esac
 done
-[[ "$1" == view && "$3" == dist.integrity && "$4" == --json ]] || exit 91
+[[ "$1" == view && "$3" == dist.integrity && "$4" == --json && "$5" == --registry=https://registry.npmjs.org && "$6" == --@sweetsophia:registry=https://registry.npmjs.org ]] || exit 91
 printf '%s\n' "$requested" >> "${FAKE_NPM_REQUEST_LOG:?}"
 count=0
 [[ -f "$counter_file" ]] && count=$(cat "$counter_file")

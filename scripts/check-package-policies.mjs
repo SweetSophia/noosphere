@@ -241,14 +241,6 @@ function yamlNamedBlock(text, key, indent) {
   return lines.slice(start, end).join("\n");
 }
 
-function yamlKeysAtIndent(text, indent) {
-  const pattern = new RegExp(`^ {${indent}}([A-Za-z0-9_-]+):\\s*(?:#.*)?$`);
-  return text
-    .split(/\r?\n/)
-    .map((line) => pattern.exec(line)?.[1])
-    .filter((key) => key !== undefined);
-}
-
 function yamlStepBlock(jobBlock, name) {
   const lines = jobBlock.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
@@ -363,14 +355,18 @@ const mcpNotice = readText("noosphere-mcp/NOTICE");
 const npmPublishWorkflow = readText(policy.npmPublishWorkflow);
 const npmPublishWorkflowLines = workflowLines(npmPublishWorkflow);
 const npmPackageCheckJob = yamlNamedBlock(npmPublishWorkflow, "package-check", 2);
-const npmPublishHelperJob = yamlNamedBlock(npmPublishWorkflow, "publish_helper", 2);
-const npmPublishOpenclawJob = yamlNamedBlock(npmPublishWorkflow, "publish_openclaw", 2);
-const npmPublishOpencodeJob = yamlNamedBlock(npmPublishWorkflow, "publish_opencode", 2);
-const npmPublishKilocodeJob = yamlNamedBlock(npmPublishWorkflow, "publish_kilocode", 2);
-const npmPublishMcpJob = yamlNamedBlock(npmPublishWorkflow, "publish_mcp", 2);
+const npmVerifyHelperJob = yamlNamedBlock(npmPublishWorkflow, "verify_helper", 2);
+const npmVerifyOpenclawJob = yamlNamedBlock(npmPublishWorkflow, "verify_openclaw", 2);
+const npmVerifyOpencodeJob = yamlNamedBlock(npmPublishWorkflow, "verify_opencode", 2);
+const npmVerifyKilocodeJob = yamlNamedBlock(npmPublishWorkflow, "verify_kilocode", 2);
+const npmVerifyMcpJob = yamlNamedBlock(npmPublishWorkflow, "verify_mcp", 2);
 const npmJobsBlock = yamlNamedBlock(npmPublishWorkflow, "jobs", 0);
 const npmPushTrigger = yamlNamedBlock(npmPublishWorkflow, "push", 2);
-const npmJobNames = yamlKeysAtIndent(npmJobsBlock, 2);
+// Compare every direct child, including unfamiliar forms such as aliases,
+// anchored jobs and quoted names. Never discard an unrecognized job header.
+const npmJobHeaders = npmJobsBlock.split(/\r?\n/)
+  .filter((line) => /^  \S/.test(line) && !line.trimStart().startsWith("#"))
+  .map((line) => stripYamlComment(line).trim());
 const npmPackageCheckIf = yamlNamedBlock(npmPackageCheckJob, "if", 4);
 const npmPackageCheckContinueOnError = yamlScalarLine(
   npmPackageCheckJob,
@@ -378,8 +374,7 @@ const npmPackageCheckContinueOnError = yamlScalarLine(
   4,
 );
 const npmAuditStep = yamlStepBlock(npmPackageCheckJob, "Audit package dependencies");
-const npmPublishMcpCondition = yamlNamedBlock(npmPublishMcpJob, "if", 4);
-const npmPublishMcpConcurrency = yamlNamedBlock(npmPublishMcpJob, "concurrency", 4);
+const npmPublishMcpConcurrency = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, "publish_mcp", 2), "concurrency", 4);
 const expectedNoticeAttribution = [
   "When redistributing this Work or a Derivative Work, preserve the applicable",
   "attribution notices as required by Section 4(d) of the Apache License 2.0.",
@@ -392,6 +387,11 @@ const expectedNoticeAttribution = [
 const expectedNoticeSha256 = "4a04ec21f01d68561240285bc61a9080f0e4a07c5f12f55ddab0f77347ba5c6a";
 const expectedNpmJobNames = [
   "package-check",
+  "verify_helper",
+  "verify_openclaw",
+  "verify_opencode",
+  "verify_kilocode",
+  "verify_mcp",
   "publish_helper",
   "publish_openclaw",
   "publish_opencode",
@@ -413,10 +413,10 @@ const trackedDistCheck = "git diff --exit-code -- dist";
 const untrackedDistCheck = 'test -z "$(git ls-files --others --exclude-standard -- dist)"';
 const npmDistVerificationJobs = [
   npmPackageCheckJob,
-  npmPublishOpenclawJob,
-  npmPublishOpencodeJob,
-  npmPublishKilocodeJob,
-  npmPublishMcpJob,
+  npmVerifyOpenclawJob,
+  npmVerifyOpencodeJob,
+  npmVerifyKilocodeJob,
+  npmVerifyMcpJob,
 ];
 const dockerPublishWorkflow = readText(policy.dockerPublishWorkflow);
 const dockerPublishWorkflowLines = workflowLines(dockerPublishWorkflow);
@@ -549,7 +549,7 @@ expect(
   "The root README must describe all five integrations without reviving a UI-attribution condition.",
 );
 expect(
-  JSON.stringify(npmJobNames) === JSON.stringify(expectedNpmJobNames),
+  JSON.stringify(npmJobHeaders) === JSON.stringify(expectedNpmJobNames.map((name) => `${name}:`)),
   "The npm publish workflow must contain exactly the approved job set.",
 );
 expect(
@@ -586,16 +586,16 @@ expect(
       trackedDistCheck,
       untrackedDistCheck,
     ])),
-  "Each package-check and direct publish job must own its exact tracked-and-untracked dist gate.",
+  "Each package-check and release verification job must own its exact tracked-and-untracked dist gate.",
 );
 expect(
-  hasConsecutiveRawLines(npmPublishHelperJob, [
+  hasConsecutiveRawLines(npmVerifyHelperJob, [
     "npm run build",
     trackedDistCheck,
     untrackedDistCheck,
     'npm pack --json --ignore-scripts > "$RUNNER_TEMP/injected-pack.json"',
   ]),
-  "The bundled-helper publish job must verify tracked and untracked dist immediately before packing.",
+  "The bundled-helper verification job must verify tracked and untracked dist immediately before packing.",
 );
 expect(
   exactBlockLines(npmAuditStep, [
@@ -605,17 +605,12 @@ expect(
   "Every package-check matrix entry must run the dependency audit.",
 );
 expect(
-  exactBlockLines(npmPublishMcpCondition, [
-    "if: |",
-    "startsWith(github.ref, 'refs/tags/v-mcp-') ||",
-    "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_mcp)",
-  ]) &&
-    exactBlockLines(npmPublishMcpConcurrency, [
-      "concurrency:",
-      "group: npm-publish-noosphere-mcp",
-      "cancel-in-progress: false",
-    ]),
-  "Manual MCP publication must be master-only and MCP releases must be serialized without cancellation.",
+  exactBlockLines(npmPublishMcpConcurrency, [
+    "concurrency:",
+    "group: npm-publish-noosphere-mcp",
+    "cancel-in-progress: false",
+  ]),
+  "MCP releases must be serialized without cancellation.",
 );
 
 expect(
@@ -681,18 +676,77 @@ expect(
     npmPublishWorkflow.includes("  publish_helper:") &&
     npmPublishWorkflow.indexOf("\n  publish_helper:\n") <
       npmPublishWorkflow.indexOf("\n  publish_openclaw:\n") &&
-    npmPublishWorkflow.includes("needs: [package-check, publish_helper]") &&
+    npmPublishWorkflow.includes("needs: [verify_openclaw, publish_helper]") &&
     npmPublishWorkflow.includes("npm pack --json") &&
     npmIntegrityVerifier.includes("dist.integrity") &&
     npmPublishWorkflow.includes('scripts/publish-npm-artifact.sh'),
   "The v-openclaw publication must publish or exact-integrity-verify the helper before OpenClaw without adding an independent dispatch input.",
 );
-// The tag-time gate must cover every surface, not just the helper dependency.
-for (const job of ["publish_helper", "publish_openclaw", "publish_opencode", "publish_kilocode", "publish_mcp"]) {
-  const code = codeLines(yamlNamedBlock(npmPublishWorkflow, job, 2));
+// Only the five isolated publishers may request a GitHub OIDC token.
+const npmCode = codeLines(npmPublishWorkflow);
+expect(
+  !/NPM_TOKEN|NODE_AUTH_TOKEN|registry-url:|_authToken/.test(npmCode) &&
+    exactBlockLines(yamlNamedBlock(npmPublishWorkflow, "permissions", 0), ["permissions:", "contents: read"]),
+  "npm Trusted Publishing must not grant global OIDC access or use fallback credentials.",
+);
+// Require explicit job permissions. An unrecognized layout must fail closed
+// because these policy checks run before any YAML dependency is installed.
+for (const name of expectedNpmJobNames) {
+  const permissions = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, name, 2), "permissions", 4);
+  const allowed = ["permissions:", "contents: read"];
+  if (name.startsWith("publish_")) allowed.push("id-token: write");
   expect(
-    code.includes('bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh"') &&
-      code.includes('"$LOCAL_INTEGRITY"'),
+    exactBlockLines(permissions, allowed),
+    `Trusted Publishing requires explicit least-privilege permissions for ${name}.`,
+  );
+}
+const dispatch = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, "on", 0), "workflow_dispatch", 2);
+const dispatchInputs = yamlNamedBlock(dispatch, "inputs", 4);
+for (const key of ["openclaw", "opencode", "kilocode", "mcp"]) {
+  const input = yamlNamedBlock(dispatchInputs, `publish_${key}`, 6);
+  expect(
+    exactBlockLines(yamlNamedBlock(input, "type", 8), ["type: boolean"]),
+    `publish_${key} must be a Boolean input.`,
+  );
+  expect(
+    exactBlockLines(yamlNamedBlock(input, "default", 8), ["default: false"]),
+    `publish_${key} must default to false.`,
+  );
+}
+const sharedPublisher = yamlNamedBlock(npmPublishWorkflow, "publish_helper", 2);
+const publishSteps = codeLines(yamlNamedBlock(sharedPublisher, "steps", 4));
+expect(
+  publishSteps.includes("steps: &publish-steps") &&
+    publishSteps.includes("node-version: 24.24.0") &&
+    publishSteps.includes("artifact-ids: ${{ env.ARTIFACT_ID }}") &&
+    publishSteps.includes("digest-mismatch: error") &&
+    publishSteps.includes('bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh"') &&
+    publishSteps.includes('"$RUNNER_TEMP/verified/package.tgz" "$TARGET" "$LOCAL_INTEGRITY"') &&
+    !/npm (ci|install|run|pack)|cache: npm/.test(publishSteps),
+  "Trusted Publishing must download and publish the verified tarball without installing dependencies.",
+);
+for (const [index, key] of ["helper", "openclaw", "opencode", "kilocode", "mcp"].entries()) {
+  const job = `publish_${key}`;
+  const code = codeLines(yamlNamedBlock(npmPublishWorkflow, job, 2));
+  const verify = `verify_${key}`;
+  const verification = yamlNamedBlock(npmPublishWorkflow, verify, 2);
+  const integration = key === "helper" ? "openclaw" : key;
+  expect(
+    exactBlockLines(yamlNamedBlock(verification, "needs", 4), ["needs: package-check"]) &&
+      yamlNamedBlock(verification, "if", 4).trimEnd() === [
+        "    if: |",
+        `      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-${integration}-')) ||`,
+        `      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_${integration})`,
+      ].join("\n"),
+    `${verify} must require package-check and a tag push or explicit master dispatch.`,
+  );
+  const needs = key === "openclaw" ? "[verify_openclaw, publish_helper]" : verify;
+  expect(
+    exactBlockLines(yamlNamedBlock(code, "needs", 4), [`needs: ${needs}`]) &&
+      code.includes(`ARTIFACT_ID: \${{ needs.${verify}.outputs.artifact-id }}`) &&
+      code.includes(`LOCAL_INTEGRITY: \${{ needs.${verify}.outputs.integrity }}`) &&
+      code.includes(`TARGET: "${expectedNpmMatrixPackages[index][1]}@\${{ needs.${verify}.outputs.version }}"`) &&
+      (key === "helper" || yamlNamedBlock(code, "steps", 4).trim() === "steps: *publish-steps"),
     `The ${job} publication must use the shared exact-artifact publisher.`,
   );
 }
@@ -701,14 +755,7 @@ expect(
   "The release workflow must not bypass the shared artifact publisher with direct npm publish.",
 );
 expect(
-  codeLines(npmPublishHelperJob).includes(
-    'bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh"',
-  ) &&
-    codeLines(npmPublishHelperJob).includes('"$LOCAL_INTEGRITY"') &&
-    codeLines(yamlNamedBlock(npmPublishWorkflow, "publish_openclaw", 2)).includes(
-      'bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh"',
-    ) &&
-    !codeLines(npmPublishHelperJob).includes("for attempt in {1..10}") &&
+  !publishSteps.includes("for attempt in {1..10}") &&
     codeLines(readText("scripts/publish-npm-artifact.sh")).includes(
       '"$target" "$integrity" 600 15',
     ) &&

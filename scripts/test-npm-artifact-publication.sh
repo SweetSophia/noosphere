@@ -17,7 +17,7 @@ printf '%s\n' "$*" >> "$CALLS"
 case "$1" in
   publish)
     [[ "$2" == "$PUBLISHED_TARBALL" ]] || exit 97
-    [[ "$3" == --access && "$4" == public && "$5" == --provenance ]] || exit 99
+    [[ "$3" == --access && "$4" == public && "$5" == --provenance && "$6" == --ignore-scripts && "$7" == --registry=https://registry.npmjs.org && "$8" == --@sweetsophia:registry=https://registry.npmjs.org ]] || exit 99
     case "$MODE" in
       success|mismatch) exit 0 ;;
       clientduplicate) printf 'npm error You cannot publish over the previously published versions: 1.0.0.\n' >&2 ;;
@@ -28,6 +28,7 @@ case "$1" in
     esac
     exit 1 ;;
   view)
+    [[ "$5" == --registry=https://registry.npmjs.org && "$6" == --@sweetsophia:registry=https://registry.npmjs.org ]] || exit 99
     if [[ "$MODE" == mismatch ]]; then printf '"sha512-%s=="\n' "$(printf 'b%.0s' {1..86})"; else printf '"%s"\n' "$EXPECTED"; fi ;;
   *) exit 98 ;;
 esac
@@ -36,7 +37,7 @@ chmod +x "$work/bin/npm"
 for mode in success duplicate clientduplicate auth server misleading mismatch; do
   : > "$CALLS"
   status=0
-  MODE="$mode" PATH="$work/bin:$PATH" bash "$root/scripts/publish-npm-artifact.sh" "$work/artifact.tgz" fixture@1.0.0 "$EXPECTED" >"$work/output" 2>&1 || status=$?
+  npm_config_registry=https://mirror.invalid MODE="$mode" PATH="$work/bin:$PATH" bash "$root/scripts/publish-npm-artifact.sh" "$work/artifact.tgz" fixture@1.0.0 "$EXPECTED" >"$work/output" 2>&1 || status=$?
   case "$mode" in
     success|duplicate|clientduplicate) expected=0 ;;
     mismatch) expected=1 ;;
