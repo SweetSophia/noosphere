@@ -7,11 +7,13 @@ save draft memories, and optionally inject recalled context into prompts.
 
 ## Quick start
 
-You need a running Noosphere instance and a dedicated OpenClaw WRITE key. For a
-new local setup, select OpenClaw in the [guided installer](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#guided-installation)
-after confirming the [v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
-has all six installer assets. The [auditable download](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#auditable-download)
-explains checksum verification.
+Before using any 1.15.6 command or configuration below, confirm that the
+[v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
+has all six installer assets. If it is unavailable, use the
+[latest published release](https://github.com/SweetSophia/noosphere/releases/latest)
+and its matching plugin version. The security fixes require a server upgrade.
+
+For a new local server, follow the [verified guided install](#verified-guided-install).
 
 If Noosphere is already running, create an OpenClaw-specific WRITE key at
 `/wiki/admin/keys` (not the bootstrap ADMIN key), then install the plugin:

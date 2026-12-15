@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 - Remove leftover angle brackets from author names and uploaded image
-  descriptions, including when markup is incomplete. Keep quoted tag
-  attributes out of both labels.
+  descriptions, including when markup is incomplete. For complete tags,
+  ignore angle brackets inside quoted attributes when locating the tag end.
 - Escape Markdown punctuation in uploaded image descriptions so a caption
   cannot insert a second image or break the original image link.
 

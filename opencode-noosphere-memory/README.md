@@ -7,11 +7,13 @@ save draft memories with explicit tools, and optionally enable idle auto-save.
 
 ## Quick start
 
-You need a running Noosphere instance and a dedicated OpenCode WRITE key. For a
-new local setup, select OpenCode in the [guided installer](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#guided-installation)
-after confirming the [v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
-has all six installer assets. The [auditable download](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#auditable-download)
-explains checksum verification.
+Before using any 1.15.6 command or configuration below, confirm that the
+[v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
+has all six installer assets. If it is unavailable, use the
+[latest published release](https://github.com/SweetSophia/noosphere/releases/latest)
+and its matching plugin version. The security fixes require a server upgrade.
+
+For a new local server, follow the [verified guided install](#verified-guided-install).
 
 Already running Noosphere? Create a dedicated WRITE key at `/wiki/admin/keys`,
 then [install the plugin](#install) and [set its key](#secrets). Never use the
@@ -180,16 +182,31 @@ Use this for stable project facts, decisions, runbooks, and recurring fixes. Do 
 
 ## Verified guided install
 
-For a new local setup, first confirm the [v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
-has all six installer assets. This pinned launcher verifies its SHA-256 before
-execution; see the [GitHub installation guide](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md)
-for upgrade behavior and other installation paths.
+Download `install.sh`, `install-openclaw.sh` and their two `.sha256` files from
+the [v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
+into an empty directory. From that directory, verify both files and select
+OpenCode to install the 1.15.6 server and adapter together.
 
-The source-pinned command below installs the **1.15.0 application and opencode package**,
-not 1.15.6: both follow the source launcher's embedded release version. To
-install the coordinated 1.15.6 set, use the packaged launcher from the 1.15.6
-release assets; the explicit npm command earlier on this page selects the
-1.15.6 adapter when only the adapter needs installing.
+```bash
+(
+  set -e
+  unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
+  sha256sum -c install.sh.sha256 install-openclaw.sh.sha256
+  NOOSPHERE_VERSION=1.15.6 NOOSPHERE_IMAGE=ghcr.io/sweetsophia/noosphere:1.15.6 \
+    bash ./install.sh --non-interactive --with opencode
+)
+```
+
+This command selects the stock image. If you use a custom image, review the
+[upgrade instructions](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#existing-installation)
+and substitute your updated image before running it.
+
+<details>
+<summary>Legacy source installer for 1.15.0</summary>
+
+The source command below defaults to the 1.15.0 application on a fresh host
+and can reuse a saved image on an existing host. It selects the 1.15.0
+adapter. Use the packaged command above for the 1.15.6 security fixes.
 
 ```bash
 # Installer commit: 5664cac4055423124a6a0bd0b2953c1f6fc4e09b
@@ -208,6 +225,8 @@ release assets; the explicit npm command earlier on this page selects the
   bash "$installer" --non-interactive --with opencode
 )
 ```
+
+</details>
 
 ## Development
 
