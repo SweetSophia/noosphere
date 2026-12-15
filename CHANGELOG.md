@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.15.6] - Unreleased
+## [1.15.6] - 2026-12-15
 
 ### Security
 - Remove leftover angle brackets from author names and uploaded image
@@ -791,8 +791,8 @@ changes.
   backfill pipeline, and the memory provider refactor. Refer to the commit
   history (`git log v1.8.0..v1.9.0`) for the full set of changes.
 
-[Unreleased]: https://github.com/SweetSophia/noosphere/compare/v1.15.5...HEAD
-[1.15.6]: https://github.com/SweetSophia/noosphere/compare/v1.15.5...HEAD
+[Unreleased]: https://github.com/SweetSophia/noosphere/compare/v1.15.6...HEAD
+[1.15.6]: https://github.com/SweetSophia/noosphere/compare/v1.15.5...v1.15.6
 [1.15.5]: https://github.com/SweetSophia/noosphere/compare/v1.15.4...v1.15.5
 [1.15.4]: https://github.com/SweetSophia/noosphere/compare/v1.15.3...v1.15.4
 [1.15.3]: https://github.com/SweetSophia/noosphere/compare/v1.15.2...v1.15.3
