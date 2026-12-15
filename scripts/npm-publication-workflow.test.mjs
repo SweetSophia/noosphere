@@ -171,6 +171,11 @@ test("tag-time policy rejects bypassing any of the five publishers", () => {
       assert.throws(() => execFileSync(process.execPath, [policyPath], { stdio: "pipe" }), reason);
     }
     const authFailure = /must not grant global OIDC access or use fallback credentials/;
+    const guardFailure = /Manual publication must require the reviewed commit/;
+    rejects(workflow.replace("Validate manual publication commit\n", "Validate manual publication commit\n        continue-on-error: true\n"), guardFailure);
+    rejects(workflow.replace("if: github.event_name == 'workflow_dispatch'", "if: false"), guardFailure);
+    rejects(workflow.replace("EXPECTED_SHA: ${{ inputs.expected_sha }}", "EXPECTED_SHA: ${{ github.sha }}"), guardFailure);
+    rejects(workflow.replace("exit 1\n          fi", "exit 0\n          fi"), guardFailure);
     rejects(workflow.replace("contents: read", "contents: read\n  id-token: write"), authFailure);
     for (const credential of ["NODE_AUTH_TOKEN: ${{ secrets.OTHER }}", "OTHER: ${{ secrets.NPM_TOKEN }}"]) {
       rejects(workflow.replace("      ARTIFACT_ID:", `      ${credential}\n      ARTIFACT_ID:`), authFailure);

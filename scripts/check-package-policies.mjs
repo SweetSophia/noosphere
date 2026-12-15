@@ -703,8 +703,19 @@ for (const name of expectedNpmJobNames) {
 const dispatch = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, "on", 0), "workflow_dispatch", 2);
 const dispatchInputs = yamlNamedBlock(dispatch, "inputs", 4);
 expect(
-  yamlStepBlock(npmPackageCheckJob, "Validate manual publication commit").includes('"$EXPECTED_SHA" != "$GITHUB_SHA"') &&
-    yamlNamedBlock(dispatchInputs, "expected_sha", 6).includes("required: true"),
+  exactBlockLines(yamlStepBlock(npmPackageCheckJob, "Validate manual publication commit"), [
+    "- name: Validate manual publication commit",
+    "if: github.event_name == 'workflow_dispatch'",
+    "working-directory: ${{ runner.temp }}",
+    "env:",
+    "EXPECTED_SHA: ${{ inputs.expected_sha }}",
+    "run: |",
+    'if [[ "$GITHUB_REF" != refs/heads/master || "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then',
+    'echo "::error::Manual publication requires master at the exact reviewed SHA."',
+    "exit 1",
+    "fi",
+  ]) &&
+    exactBlockLines(yamlNamedBlock(yamlNamedBlock(dispatchInputs, "expected_sha", 6), "required", 8), ["required: true"]),
   "Manual publication must require the reviewed commit.",
 );
 for (const key of ["openclaw", "opencode", "kilocode", "mcp"]) {
