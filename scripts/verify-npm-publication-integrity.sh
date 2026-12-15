@@ -172,7 +172,7 @@ while :; do
   # SIGKILL bounds even a client that traps SIGTERM; no grace period beyond
   # the release readback deadline is permitted.
   if timeout --signal=KILL "$request_timeout" \
-    npm view "$target" dist.integrity --json --registry=https://registry.npmjs.org \
+    npm view "$target" dist.integrity --json --registry=https://registry.npmjs.org --@sweetsophia:registry=https://registry.npmjs.org \
       --fetch-retries=0 --fetch-timeout="$(( request_timeout * 1000 ))" \
       >"$stdout_file" 2>"$stderr_file"; then
     npm_status=0

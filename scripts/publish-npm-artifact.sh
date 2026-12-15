@@ -106,7 +106,7 @@ if ! command -v npm >/dev/null 2>&1; then
   printf 'Local validation failed: NPM_UNAVAILABLE. Check the npm installation.\n' >&2
   exit 41
 fi
-if npm publish "$tarball" --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org >"$output" 2>&1; then
+if npm publish "$tarball" --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org --@sweetsophia:registry=https://registry.npmjs.org >"$output" 2>&1; then
   printf 'npm accepted publication of %s; verifying registry integrity.\n' "$target"
 else
   status=$?

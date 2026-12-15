@@ -241,14 +241,6 @@ function yamlNamedBlock(text, key, indent) {
   return lines.slice(start, end).join("\n");
 }
 
-function yamlKeysAtIndent(text, indent) {
-  const pattern = new RegExp(`^ {${indent}}([A-Za-z0-9_-]+):\\s*(?:#.*)?$`);
-  return text
-    .split(/\r?\n/)
-    .map((line) => pattern.exec(line)?.[1])
-    .filter((key) => key !== undefined);
-}
-
 function yamlStepBlock(jobBlock, name) {
   const lines = jobBlock.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
@@ -370,7 +362,11 @@ const npmVerifyKilocodeJob = yamlNamedBlock(npmPublishWorkflow, "verify_kilocode
 const npmVerifyMcpJob = yamlNamedBlock(npmPublishWorkflow, "verify_mcp", 2);
 const npmJobsBlock = yamlNamedBlock(npmPublishWorkflow, "jobs", 0);
 const npmPushTrigger = yamlNamedBlock(npmPublishWorkflow, "push", 2);
-const npmJobNames = yamlKeysAtIndent(npmJobsBlock, 2);
+// Compare every direct child, including unfamiliar forms such as aliases,
+// anchored jobs and quoted names. Never discard an unrecognized job header.
+const npmJobHeaders = npmJobsBlock.split(/\r?\n/)
+  .filter((line) => /^  \S/.test(line) && !line.trimStart().startsWith("#"))
+  .map((line) => stripYamlComment(line).trim());
 const npmPackageCheckIf = yamlNamedBlock(npmPackageCheckJob, "if", 4);
 const npmPackageCheckContinueOnError = yamlScalarLine(
   npmPackageCheckJob,
@@ -553,7 +549,7 @@ expect(
   "The root README must describe all five integrations without reviving a UI-attribution condition.",
 );
 expect(
-  JSON.stringify(npmJobNames) === JSON.stringify(expectedNpmJobNames),
+  JSON.stringify(npmJobHeaders) === JSON.stringify(expectedNpmJobNames.map((name) => `${name}:`)),
   "The npm publish workflow must contain exactly the approved job set.",
 );
 expect(
@@ -709,9 +705,12 @@ const dispatchInputs = yamlNamedBlock(dispatch, "inputs", 4);
 for (const key of ["openclaw", "opencode", "kilocode", "mcp"]) {
   const input = yamlNamedBlock(dispatchInputs, `publish_${key}`, 6);
   expect(
-    exactBlockLines(yamlNamedBlock(input, "type", 8), ["type: boolean"]) &&
-      exactBlockLines(yamlNamedBlock(input, "default", 8), ["default: false"]),
-    `publish_${key} must be a Boolean input defaulting to false.`,
+    exactBlockLines(yamlNamedBlock(input, "type", 8), ["type: boolean"]),
+    `publish_${key} must be a Boolean input.`,
+  );
+  expect(
+    exactBlockLines(yamlNamedBlock(input, "default", 8), ["default: false"]),
+    `publish_${key} must default to false.`,
   );
 }
 const sharedPublisher = yamlNamedBlock(npmPublishWorkflow, "publish_helper", 2);
@@ -734,11 +733,11 @@ for (const [index, key] of ["helper", "openclaw", "opencode", "kilocode", "mcp"]
   const integration = key === "helper" ? "openclaw" : key;
   expect(
     exactBlockLines(yamlNamedBlock(verification, "needs", 4), ["needs: package-check"]) &&
-      exactBlockLines(yamlNamedBlock(verification, "if", 4), [
-        "if: |",
-        `(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-${integration}-')) ||`,
-        `(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_${integration})`,
-      ]),
+      yamlNamedBlock(verification, "if", 4).trimEnd() === [
+        "    if: |",
+        `      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-${integration}-')) ||`,
+        `      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_${integration})`,
+      ].join("\n"),
     `${verify} must require package-check and a tag push or explicit master dispatch.`,
   );
   const needs = key === "openclaw" ? "[verify_openclaw, publish_helper]" : verify;
