@@ -37,6 +37,10 @@ on:
     tags: ["v-openclaw-*", "v-opencode-*", "v-kilocode-*", "v-mcp-*"]
   workflow_dispatch:
     inputs:
+      expected_sha:
+        description: "Full reviewed release commit SHA"
+        required: true
+        type: string
       publish_openclaw:
         description: "Publish the OpenClaw plugin (@sweetsophia/openclaw-noosphere-memory) to npm"
         required: true
@@ -84,6 +88,18 @@ jobs:
       run:
         working-directory: ${{ matrix.package.dir }}
     steps:
+      - name: Validate manual publication commit
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/master ] || [ "$EXPECTED_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::Manual publication requires master at the exact reviewed SHA."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:

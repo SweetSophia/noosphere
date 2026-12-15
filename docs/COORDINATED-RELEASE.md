@@ -41,11 +41,19 @@ on each package. Keep account 2FA enabled.
 | Environment | Leave blank |
 | Allowed action | Direct `npm publish` |
 
+With the environment blank, the npm connection trusts this repository and
+workflow filename. Anyone who can push a modified workflow to another branch
+could change its internal checks. Treat repository write access as publication
+authority. If writers should need separate approval, configure a protected
+GitHub environment with release ref restrictions and required reviewers, then
+bind all five publishing jobs and npm connections to that same environment.
+
 Check all saved fields before pushing tags. The OpenClaw tag needs **both**
 the helper and plugin connections. Only the publication jobs request OIDC
 credentials. They download the verified artifact by ID and check its identity
 and SHA-512 before publication. Manual dispatch is restricted to `master`.
-Use it only if the selected commit is the reviewed release commit.
+Enter the full reviewed release commit in `expected_sha`. The package matrix
+rejects manual runs if `master` has moved to another commit.
 
 On failure, check the package's connection, expiry and workflow filename.
 If an artifact is missing, rerun the whole workflow within GitHub's

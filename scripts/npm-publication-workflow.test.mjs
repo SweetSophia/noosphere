@@ -30,6 +30,22 @@ for (const job of ["verify_helper", "verify_openclaw", "verify_opencode", "verif
   });
 }
 
+test("manual dispatch requires the reviewed master commit before checkout", () => {
+  const matrix = workflow.split("\n  package-check:\n")[1].split("\n  verify_helper:\n")[0];
+  const step = matrix.split("name: Validate manual publication commit")[1].split("\n\n")[0];
+  assert.ok(matrix.indexOf(step) < matrix.indexOf("name: Checkout"));
+  assert.ok(step.includes("if: github.event_name == 'workflow_dispatch'"));
+  assert.ok(step.includes("EXPECTED_SHA: ${{ inputs.expected_sha }}"));
+  const run = (ref, expected) => execFileSync("bash", ["-ec", step.split("run: |\n")[1]], {
+    env: { GITHUB_REF: ref, GITHUB_SHA: "a".repeat(40), EXPECTED_SHA: expected },
+    stdio: "pipe",
+  });
+  run("refs/heads/master", "a".repeat(40));
+  assert.throws(() => run("refs/heads/master", "b".repeat(40)));
+  assert.throws(() => run("refs/heads/master", ""));
+  assert.throws(() => run("refs/tags/v-openclaw-1.15.5", "a".repeat(40)));
+});
+
 test("the handoff preserves exact bytes and rejects missing or ambiguous artifact IDs", () => {
   const stage = workflow.split("name: Stage the verified tarball")[1].split("run: |\n")[1].split("\n\n")[0];
   const guard = workflow.split("name: Require a single artifact ID and GitHub OIDC")[1].split("run: |\n")[1].split("\n\n")[0];
@@ -155,6 +171,12 @@ test("tag-time policy rejects bypassing any of the five publishers", () => {
       assert.throws(() => execFileSync(process.execPath, [policyPath], { stdio: "pipe" }), reason);
     }
     const authFailure = /must not grant global OIDC access or use fallback credentials/;
+    const guardFailure = /Manual publication must require the reviewed commit/;
+    rejects(workflow.replace("        shell: bash\n", ""), guardFailure);
+    rejects(workflow.replace("Validate manual publication commit\n", "Validate manual publication commit\n        continue-on-error: true\n"), guardFailure);
+    rejects(workflow.replace("if: github.event_name == 'workflow_dispatch'", "if: false"), guardFailure);
+    rejects(workflow.replace("EXPECTED_SHA: ${{ inputs.expected_sha }}", "EXPECTED_SHA: ${{ github.sha }}"), guardFailure);
+    rejects(workflow.replace("exit 1\n          fi", "exit 0\n          fi"), guardFailure);
     rejects(workflow.replace("contents: read", "contents: read\n  id-token: write"), authFailure);
     for (const credential of ["NODE_AUTH_TOKEN: ${{ secrets.OTHER }}", "OTHER: ${{ secrets.NPM_TOKEN }}"]) {
       rejects(workflow.replace("      ARTIFACT_ID:", `      ${credential}\n      ARTIFACT_ID:`), authFailure);
@@ -182,6 +204,8 @@ test("tag-time policy rejects bypassing any of the five publishers", () => {
       rejects(mutate(readOnly, "    permissions: write-all"), /permissions for verify_/);
     }
     for (const drift of [
+      workflow.replace("verify registry integrity\n", "verify registry integrity\n        continue-on-error: true\n"),
+      workflow.replace("verify registry integrity\n", "verify registry integrity\n        if: false\n"),
       workflow.replace("node-version: 24.24.0", "node-version: 22"),
       workflow.replace("digest-mismatch: error", "digest-mismatch: warn"),
       workflow.replace('bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh"', "echo skipped"),

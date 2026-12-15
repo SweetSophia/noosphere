@@ -1,8 +1,8 @@
 # Noosphere Memory for OpenCode
 
-> **1.15.4 release candidate.** Wait for the
-> [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
-> and all six installer assets before using the 1.15.4 commands below.
+> **1.15.5 release candidate.** Wait for the
+> [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+> and all six installer assets before using the 1.15.5 commands below.
 > For a current installation, follow the
 > [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
@@ -13,7 +13,7 @@ save draft memories with explicit tools, and optionally enable idle auto-save.
 
 You need a running Noosphere instance and a dedicated OpenCode WRITE key. For a
 new local setup, select OpenCode in the [guided installer](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#guided-installation)
-after confirming the [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+after confirming the [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
 has all six installer assets. The [auditable download](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#auditable-download)
 explains checksum verification.
 
@@ -30,7 +30,7 @@ npm plugins from this config:
 ```json
 {
   "plugin": [
-    "@sweetsophia/opencode-noosphere-memory@1.15.4"
+    "@sweetsophia/opencode-noosphere-memory@1.15.5"
   ]
 }
 ```
@@ -38,7 +38,7 @@ npm plugins from this config:
 Or install the package globally first if you prefer explicit local installs:
 
 ```bash
-npm install -g @sweetsophia/opencode-noosphere-memory@1.15.4
+npm install -g @sweetsophia/opencode-noosphere-memory@1.15.5
 ```
 
 ### oh-my-opencode-slim
@@ -50,7 +50,7 @@ need a separate fork. Install both plugins and keep both entries in
 ```bash
 npx oh-my-opencode-slim@latest install
 # Optional: Opencode can also auto-install npm plugins from opencode.json.
-npm install -g @sweetsophia/opencode-noosphere-memory@1.15.4
+npm install -g @sweetsophia/opencode-noosphere-memory@1.15.5
 export OPENCODE_NOOSPHERE_API_KEY="noo_..."
 ```
 
@@ -58,7 +58,7 @@ export OPENCODE_NOOSPHERE_API_KEY="noo_..."
 {
   "plugin": [
     "oh-my-opencode-slim",
-    "@sweetsophia/opencode-noosphere-memory@1.15.4"
+    "@sweetsophia/opencode-noosphere-memory@1.15.5"
   ]
 }
 ```
@@ -75,7 +75,7 @@ Or configure it with explicit options:
 {
   "plugin": [
     [
-      "@sweetsophia/opencode-noosphere-memory@1.15.4",
+      "@sweetsophia/opencode-noosphere-memory@1.15.5",
       {
         "baseUrl": "http://127.0.0.1:6578",
         "autoRecall": true,
@@ -184,20 +184,20 @@ Use this for stable project facts, decisions, runbooks, and recurring fixes. Do 
 
 ## Verified guided install
 
-For a new local setup, first confirm the [v1.15.4 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.4)
+For a new local setup, first confirm the [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
 has all six installer assets. This pinned launcher verifies its SHA-256 before
 execution; see the [GitHub installation guide](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md)
 for upgrade behavior and other installation paths.
 
 The source-pinned command below installs the **1.15.0 application and opencode package**,
-not 1.15.4: both follow the source launcher's embedded release version. To
-install the coordinated 1.15.4 set, use the packaged launcher from the 1.15.4
+not 1.15.5: both follow the source launcher's embedded release version. To
+install the coordinated 1.15.5 set, use the packaged launcher from the 1.15.5
 release assets; the explicit npm command earlier on this page selects the
-1.15.4 adapter when only the adapter needs installing.
+1.15.5 adapter when only the adapter needs installing.
 
 ```bash
-# Installer commit: 5725c967f6e45372edb6be16d1b269918bcbf31e
-# Expected SHA-256: faeea21fd332cb16dd425ba9dd2f562041c5d2b1ed1e122a209b7af054bbe983
+# Installer commit: aa618aab7b3ccae37123786e1a90323342abfa13
+# Expected SHA-256: cf6a2a8659bb4a0cf6757b07803a06a74751633a1e50b5bffe2619af816a9be7
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -205,10 +205,10 @@ release assets; the explicit npm command earlier on this page selects the
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5725c967f6e45372edb6be16d1b269918bcbf31e/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'faeea21fd332cb16dd425ba9dd2f562041c5d2b1ed1e122a209b7af054bbe983' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5833cac9d1b8718bb99f0fb234f79caf254a5e4c93057f5026d666a2fbf80acb' "$backend" | sha256sum -c -
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/aa618aab7b3ccae37123786e1a90323342abfa13/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'cf6a2a8659bb4a0cf6757b07803a06a74751633a1e50b5bffe2619af816a9be7' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'e967f08677cdd9de0c3195745784902821c1c6b2e6324fe976ea98c0242ed8bb' "$backend" | sha256sum -c -
   bash "$installer" --non-interactive --with opencode
 )
 ```

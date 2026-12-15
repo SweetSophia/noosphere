@@ -702,6 +702,23 @@ for (const name of expectedNpmJobNames) {
 }
 const dispatch = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, "on", 0), "workflow_dispatch", 2);
 const dispatchInputs = yamlNamedBlock(dispatch, "inputs", 4);
+expect(
+  exactBlockLines(yamlStepBlock(npmPackageCheckJob, "Validate manual publication commit"), [
+    "- name: Validate manual publication commit",
+    "if: github.event_name == 'workflow_dispatch'",
+    "shell: bash",
+    "working-directory: ${{ runner.temp }}",
+    "env:",
+    "EXPECTED_SHA: ${{ inputs.expected_sha }}",
+    "run: |",
+    'if [ "$GITHUB_REF" != refs/heads/master ] || [ "$EXPECTED_SHA" != "$GITHUB_SHA" ]; then',
+    'echo "::error::Manual publication requires master at the exact reviewed SHA."',
+    "exit 1",
+    "fi",
+  ]) &&
+    exactBlockLines(yamlNamedBlock(yamlNamedBlock(dispatchInputs, "expected_sha", 6), "required", 8), ["required: true"]),
+  "Manual publication must require the reviewed commit.",
+);
 for (const key of ["openclaw", "opencode", "kilocode", "mcp"]) {
   const input = yamlNamedBlock(dispatchInputs, `publish_${key}`, 6);
   expect(
@@ -720,8 +737,12 @@ expect(
     publishSteps.includes("node-version: 24.24.0") &&
     publishSteps.includes("artifact-ids: ${{ env.ARTIFACT_ID }}") &&
     publishSteps.includes("digest-mismatch: error") &&
-    publishSteps.includes('bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh"') &&
-    publishSteps.includes('"$RUNNER_TEMP/verified/package.tgz" "$TARGET" "$LOCAL_INTEGRITY"') &&
+    exactBlockLines(yamlStepBlock(sharedPublisher, "Publish via npm Trusted Publishing and verify registry integrity"), [
+      "- name: Publish via npm Trusted Publishing and verify registry integrity",
+      "run: |",
+      'bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh" \\',
+      '"$RUNNER_TEMP/verified/package.tgz" "$TARGET" "$LOCAL_INTEGRITY"',
+    ]) &&
     !/npm (ci|install|run|pack)|cache: npm/.test(publishSteps),
   "Trusted Publishing must download and publish the verified tarball without installing dependencies.",
 );
@@ -743,6 +764,8 @@ for (const [index, key] of ["helper", "openclaw", "opencode", "kilocode", "mcp"]
   const needs = key === "openclaw" ? "[verify_openclaw, publish_helper]" : verify;
   expect(
     exactBlockLines(yamlNamedBlock(code, "needs", 4), [`needs: ${needs}`]) &&
+      !yamlNamedBlock(code, "continue-on-error", 4) &&
+      !yamlNamedBlock(code, "if", 4) &&
       code.includes(`ARTIFACT_ID: \${{ needs.${verify}.outputs.artifact-id }}`) &&
       code.includes(`LOCAL_INTEGRITY: \${{ needs.${verify}.outputs.integrity }}`) &&
       code.includes(`TARGET: "${expectedNpmMatrixPackages[index][1]}@\${{ needs.${verify}.outputs.version }}"`) &&

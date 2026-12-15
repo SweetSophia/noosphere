@@ -34,7 +34,7 @@ from the registry, so a fresh install no longer waits on a candidate.
 
 Use the [packaged launcher](#install) for the published 1.15.3 release.
 The [verified two-file download](docs/INSTALLATION.md#auditable-download)
-tracks the **1.15.4 candidate**. Wait for 1.15.4 publication before using it.
+tracks the **1.15.5 candidate**. Wait for 1.15.5 publication before using it.
 
 ### Root application dependency remediation
 
@@ -154,7 +154,7 @@ The launcher detects an existing installation, preserves the named PostgreSQL
 volume and its configuration, and uses the guarded stateful upgrade path. It
 never treats the database as disposable.
 
-**Audited source download for 1.15.4.** After publication, the
+**Audited source download for 1.15.5.** After publication, the
 [verified two-file download](docs/INSTALLATION.md#auditable-download) runs the
 launcher from an immutable commit and prompts for integrations. Its embedded
 pins still select **1.15.0** for Hermes, OpenCode and Kilo Code. Use the
