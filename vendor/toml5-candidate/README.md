@@ -273,8 +273,8 @@ Use `kilo` for Kilo's binary and adapter archive. No preinstalled `node_modules`
 host home/configuration, credentials or model calls are used. The host's unrelated
 global SDK bootstrap still warns because its original SDK is not in this offline
 cache; Kilo's baseline semantic-search warning remains. This qualifies the
-Noosphere adapter graph and host-managed installation of its tarball. Looking up
-a newly released adapter version by registry name remains a release smoke check.
+Noosphere adapter graph and host-managed installation of its tarball. Run the
+[public npm host check](#public-npm-host-check) separately after publication.
 
 ### Historical Node 24 snapshot
 
@@ -317,12 +317,38 @@ installations pick up the repair when they upgrade.
 
 For each [coordinated release](../../docs/COORDINATED-RELEASE.md), publish the
 qualified `pack-adapter.mjs` archives, verify the registry bytes and repeat
-the clean consumer checks. Check host lookup by released package name
-separately. The offline host tests above loaded local tarballs.
+the clean consumer checks.
 
 TOML 5 returns null-prototype tables. Effect uses the default parser options,
 which reject integers outside JavaScript’s safe range. The tests cover these
 boundaries without claiming full TOML conformance.
+
+### Public npm host check
+
+After publication, replace `X.Y.Z` with the exact coordinated release version.
+Give each host a disposable environment with fresh home, config, data,
+state and cache directories, including a fresh npm cache. Allow access
+to the public npm registry. Leave credentials and model providers unconfigured.
+
+1. Configure OpenCode with `@sweetsophia/opencode-noosphere-memory@X.Y.Z`
+   and Kilo Code with `@sweetsophia/kilocode-noosphere-memory@X.Y.Z`.
+   Let each host install its plugin from npm. A bare name, `latest`, a local
+   tarball or a preinstalled plugin cannot verify delivery of that version.
+2. Read the adapter's `package.json` from the host's new installation. Require
+   the expected scoped package name and version `X.Y.Z` in each host.
+3. Check each host's tool registry for `noosphere_recall`, `noosphere_save`,
+   `noosphere_status` and `noosphere_topics`. Confirm that the save schema
+   exposes `restrictedTags` as an array. No model or tool call is needed.
+
+Record both host versions and the installed adapter versions with the results.
+Keep `host-probe.mjs` offline for the separate local checks above.
+
+On 2026-12-15, OpenCode 1.19.5 and Kilo Code 7.8.27 each installed their
+1.15.5 adapter from public npm in separate disposable Linux containers.
+Both installed manifests matched the requested name and version. Both hosts
+registered all four tools, exposed the expected `restrictedTags` array and
+resolved TOML 5.0.1. This check covered plugin loading and schema discovery
+without calling a model or a Noosphere server.
 
 ## Failure ownership and proxy maintenance
 

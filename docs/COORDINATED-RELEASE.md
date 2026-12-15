@@ -193,6 +193,10 @@ Verify independently of workflow exit status:
 - checksum-pinned installer bytes remain retrievable and match their advertised
   SHA-256.
 
+Run the [public npm host check](../vendor/toml5-candidate/README.md#public-npm-host-check)
+for OpenCode and Kilo Code. Verify each host installs the exact released
+adapter version in a fresh environment and registers all four tools.
+
 Publication is not production activation. Upgrade a stateful installation only
 after artifact readback, a fresh backup, environment-specific repair
 reconciliation, rollback preparation, and explicit production verification.
