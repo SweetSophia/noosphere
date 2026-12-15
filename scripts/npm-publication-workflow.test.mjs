@@ -156,16 +156,28 @@ test("tag-time policy rejects bypassing any of the five publishers", () => {
     }
     const authFailure = /must not grant global OIDC access or use fallback credentials/;
     rejects(workflow.replace("contents: read", "contents: read\n  id-token: write"), authFailure);
-    rejects(workflow.replace("      ARTIFACT_ID:", "      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n      ARTIFACT_ID:"), authFailure);
-    rejects(workflow.replace("  package-check:\n", "  package-check:\n    permissions: write-all\n"), /package-check to inherit read-only/);
-    rejects(workflow.replace("      id-token: write", "      id-token: none"), /publish_helper to request only/);
+    for (const credential of ["NODE_AUTH_TOKEN: ${{ secrets.OTHER }}", "OTHER: ${{ secrets.NPM_TOKEN }}"]) {
+      rejects(workflow.replace("      ARTIFACT_ID:", `      ${credential}\n      ARTIFACT_ID:`), authFailure);
+    }
+    const readOnly = "    permissions:\n      contents: read";
+    rejects(workflow.replace(readOnly, "    permissions: write-all"), /permissions for package-check/);
+    const matrix = workflow.slice(workflow.indexOf("  package-check:\n"), workflow.indexOf("  verify_helper:\n"));
+    const indented = matrix.replace(readOnly, readOnly + "\n      id-token: write").replace(/^    /gm, "      ");
+    rejects(workflow.replace(matrix, indented), /permissions for package-check/);
+    rejects(workflow.replace("      id-token: write", "      id-token: none"), /permissions for publish_helper/);
+    for (const key of ["openclaw", "opencode", "kilocode", "mcp"]) {
+      const start = workflow.indexOf(`      publish_${key}:\n`);
+      const reason = new RegExp(`publish_${key} must be a Boolean input`);
+      rejects(workflow.slice(0, start) + workflow.slice(start).replace("type: boolean", "type: string").replace("default: false", 'default: "false"'), reason);
+      rejects(workflow.slice(0, start) + workflow.slice(start).replace("default: false", "default: true"), reason);
+    }
     for (const key of ["helper", "openclaw", "opencode", "kilocode", "mcp"]) {
       const start = workflow.indexOf(`\n  verify_${key}:\n`);
       const mutate = (before, after) => workflow.slice(0, start) + workflow.slice(start).replace(before, after);
       const gate = new RegExp(`verify_${key} must require package-check`);
       rejects(mutate("    needs: package-check\n", ""), gate);
       rejects(mutate("github.event_name == 'push' && ", ""), gate);
-      rejects(mutate("    needs: package-check", "    permissions: write-all\n    needs: package-check"), /inherit read-only/);
+      rejects(mutate(readOnly, "    permissions: write-all"), /permissions for verify_/);
     }
     for (const drift of [
       workflow.replace("node-version: 24.24.0", "node-version: 22"),
