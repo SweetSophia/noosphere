@@ -25,11 +25,11 @@ const rawRepositoryUrl = "https://raw.githubusercontent.com/SweetSophia/noospher
 // The release the installation documentation points at. Its published bytes are
 // immutable, so its digests are pinned here and checked against published assets
 // rather than against a rebuild of the working tree.
-const documentedReleaseVersion = "1.15.5";
+const documentedReleaseVersion = "1.15.6";
 const documentedReleaseInstallerSha256 =
-  "bdbdc4f05305a3a227d9a41d72e583fd5a9c5f960e9d9a453017ac5850c367cb";
+  "ac35f4f54ab82d27cda5ecda25fed8caf23f03a8c61d805e9a8e592dbd31e550";
 const documentedReleaseBackendSha256 =
-  "e967f08677cdd9de0c3195745784902821c1c6b2e6324fe976ea98c0242ed8bb";
+  "aaf57bd834862e74107d73ab68a3ff6753dc8aef4b500b9ce7ccfa4e5a205fa6";
 // Test-only override for packaged-launcher blocks. All other policy assertions
 // intentionally read the repository copy; this is not a general document root.
 const packagedDocumentsOption = "--packaged-launcher-documents-root";
