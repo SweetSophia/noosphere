@@ -73,7 +73,10 @@ after(async () => {
   }
   // Scope jobs have no principal. Deleting their lineage first would leave
   // orphan jobs on the first page of the next admin-list integration test.
-  const fixtureScopes = { kind: "SCOPE" as const, subjectHash: { startsWith: `scope:${prefix}` } };
+  const fixtureScopes = {
+    kind: "SCOPE" as const,
+    subjectHash: { startsWith: `scope:${prefix}` },
+  };
   await prisma.memoryDurableJob.deleteMany({
     where: { lineageState: fixtureScopes },
   });
@@ -216,7 +219,7 @@ test("same-principal concurrent duplicates serialize to one capture", async () =
   }
 });
 
-test("a queued session revocation defeats concurrent recall hydration", async () => {
+test("a session revocation holding the lineage lock defeats concurrent recall hydration", async () => {
   const scopeTag = `${prefix}-recall-private`;
   await prisma.restrictedScope.create({ data: { tag: scopeTag } });
   const topic = await prisma.topic.create({

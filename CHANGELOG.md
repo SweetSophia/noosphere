@@ -22,8 +22,8 @@ Users upgrading from 1.15.3 can skip 1.15.4.
 
 ## [1.15.4] - 2026-12-14
 
-This patch updates the application, the five npm packages, the Hermes
-provider and the guided installer together.
+Only the container image reached its public registry. The changes below
+are included in the coordinated [1.15.5] release.
 
 ### Fixed
 - Check bootstrap and selected integration credentials against the running
