@@ -71,9 +71,16 @@ after(async () => {
     });
     await prisma.memoryAgentPrincipal.deleteMany({ where: { id: { in: principalIds } } });
   }
-  await prisma.memoryLineageState.deleteMany({
-    where: { kind: "SCOPE", subjectHash: { startsWith: `scope:${prefix}` } },
+  // Scope jobs have no principal. Deleting their lineage first would leave
+  // orphan jobs on the first page of the next admin-list integration test.
+  const fixtureScopes = {
+    kind: "SCOPE" as const,
+    subjectHash: { startsWith: `scope:${prefix}` },
+  };
+  await prisma.memoryDurableJob.deleteMany({
+    where: { lineageState: fixtureScopes },
   });
+  await prisma.memoryLineageState.deleteMany({ where: fixtureScopes });
   if (topicIds.length > 0) {
     await prisma.topic.deleteMany({ where: { id: { in: topicIds } } });
   }
@@ -212,7 +219,7 @@ test("same-principal concurrent duplicates serialize to one capture", async () =
   }
 });
 
-test("a queued session revocation defeats concurrent recall hydration", async () => {
+test("a session revocation holding the lineage lock defeats concurrent recall hydration", async () => {
   const scopeTag = `${prefix}-recall-private`;
   await prisma.restrictedScope.create({ data: { tag: scopeTag } });
   const topic = await prisma.topic.create({
@@ -268,27 +275,31 @@ test("a queued session revocation defeats concurrent recall hydration", async ()
   try {
     await blocker.query("BEGIN");
     await blocker.query(
-      'SELECT id FROM "MemoryLineageState" WHERE id = $1 FOR UPDATE',
-      [sessionLineage.id],
+      'SELECT id FROM "MemoryCapture" WHERE id = $1 FOR UPDATE',
+      [capture.id],
     );
     const revocation = revokeMemorySession({
       principalId: principal.id,
       sourceSessionId,
       keyring,
     });
-    await waitForLockWaiters(blocker, 1);
+    // quarantineLineage updates the session lineage before its captures.
+    // Block the capture update so revocation already owns the lineage lock.
+    // Queuing both operations behind a third lineage owner proves no winner.
+    const revokers = await waitForLockWaiters(blocker, 1);
+    assert.equal(revokers.length, 1, "expected exactly one revocation backend");
     const hydration = new NoosphereProvider({ allowedScopes: [scopeTag] }).getById(
       article.id,
     );
-    // Let hydration enter Prisma's transaction queue while the earlier
-    // revocation remains blocked. We intentionally do not require a second
-    // PostgreSQL lock waiter: under suite-level concurrency the adapter may be
-    // waiting for a pool slot, which still preserves the required ordering.
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await waitForLockWaiters(blocker, 1, 5_000, revokers[0]);
 
     await blocker.query("COMMIT");
     await revocation;
     assert.equal(await hydration, null);
+    assert.ok(
+      (await prisma.memoryLineageState.findUniqueOrThrow({ where: { id: sessionLineage.id } }))
+        .revokedAt,
+    );
     assert.ok(
       (await prisma.article.findUniqueOrThrow({ where: { id: article.id } }))
         .recallQuarantinedAt,
