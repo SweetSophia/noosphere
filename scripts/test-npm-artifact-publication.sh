@@ -17,7 +17,7 @@ printf '%s\n' "$*" >> "$CALLS"
 case "$1" in
   publish)
     [[ "$2" == "$PUBLISHED_TARBALL" ]] || exit 97
-    [[ "$3" == --access && "$4" == public && "$5" == --provenance ]] || exit 99
+    [[ "$3" == --access && "$4" == public && "$5" == --provenance && "$6" == --ignore-scripts && "$7" == --registry=https://registry.npmjs.org ]] || exit 99
     case "$MODE" in
       success|mismatch) exit 0 ;;
       clientduplicate) printf 'npm error You cannot publish over the previously published versions: 1.0.0.\n' >&2 ;;
