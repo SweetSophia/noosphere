@@ -706,11 +706,12 @@ expect(
   exactBlockLines(yamlStepBlock(npmPackageCheckJob, "Validate manual publication commit"), [
     "- name: Validate manual publication commit",
     "if: github.event_name == 'workflow_dispatch'",
+    "shell: bash",
     "working-directory: ${{ runner.temp }}",
     "env:",
     "EXPECTED_SHA: ${{ inputs.expected_sha }}",
     "run: |",
-    'if [[ "$GITHUB_REF" != refs/heads/master || "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then',
+    'if [ "$GITHUB_REF" != refs/heads/master ] || [ "$EXPECTED_SHA" != "$GITHUB_SHA" ]; then',
     'echo "::error::Manual publication requires master at the exact reviewed SHA."',
     "exit 1",
     "fi",
