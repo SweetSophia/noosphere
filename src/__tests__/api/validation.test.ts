@@ -100,6 +100,9 @@ test("sanitizeAuthorName leaves no markup delimiters after stripping or truncati
   assert.equal(sanitizeAuthorName("  <b>Zoë</b> & 李 O'Neil  "), "Zoë & 李 O'Neil");
   assert.equal(sanitizeAuthorName("A <em>B</em> <unfinished"), "A B unfinished");
   assert.equal(sanitizeAuthorName("<<b>Ada</b>>"), "Ada");
+  assert.equal(sanitizeAuthorName('<span title="a < b">Ada</span>'), "Ada");
+  assert.equal(sanitizeAuthorName("<span title = 'a > b'>O'Neil</span>"), "O'Neil");
+  assert.doesNotMatch(sanitizeAuthorName('Ada <span title="a < b>'), /[<>]/);
   assert.equal(sanitizeAuthorName("A > B <unfinished <i>text</i>"), "A  B unfinished text");
   assert.equal(sanitizeAuthorName("<".repeat(10_000) + "Ada"), "Ada");
   assert.equal(sanitizeAuthorName("<i></i><>"), "");

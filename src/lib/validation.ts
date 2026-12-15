@@ -63,20 +63,32 @@ export function validateSlug(slug: string): { ok: true; slug: string } | { ok: f
   return { ok: true, slug: trimmed };
 }
 
-// Only copy text between delimiters. A new '<' or end of input means the
-// previous '<' was unmatched, so keep its text without the delimiter.
+// Drop complete tags while retaining their inner text. Ignore delimiters
+// inside quoted attribute values, e.g. <span title="a < b">.
 export function plainTextLabel(value: string): string {
   let text = "";
   let start = 0;
-  let insideTag = false;
+  let tagStart = -1;
   for (let i = 0; i < value.length; i++) {
     const char = value[i];
-    if (char !== "<" && char !== ">") continue;
-    if (!insideTag || char === "<") text += value.slice(start, i);
-    insideTag = char === "<";
-    start = i + 1;
+    if (char === "<") {
+      tagStart = i;
+    } else if (tagStart !== -1 && char === "=") {
+      let next = i + 1;
+      while (next < value.length && /\s/.test(value[next])) next++;
+      const quote = value[next];
+      if (quote === '"' || quote === "'") {
+        const end = value.indexOf(quote, next + 1);
+        if (end !== -1) i = end;
+      }
+    } else if (tagStart !== -1 && char === ">") {
+      text += value.slice(start, tagStart);
+      start = i + 1;
+      tagStart = -1;
+    }
   }
-  return (text + value.slice(start)).trim();
+  // Malformed or unfinished tags must never leave a delimiter in the label.
+  return (text + value.slice(start)).replace(/[<>]/g, "").trim();
 }
 
 export function sanitizeAuthorName(

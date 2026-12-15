@@ -39,6 +39,7 @@ test("POST /api/uploads/image keeps the description inside one image label", asy
 
   for (const [alt, expected] of [
     ["  <b>Résumé</b> 東京  ", "Résumé 東京"],
+    ['<span title="1 < 2">Chart</span>', "Chart"],
     ["<i></i>", "image"],
     ["<<b>Chart</b>> <unfinished", "Chart unfinished"],
     ["Part [A] \\ B\n\nnext", "Part [A] \\ B next"],
