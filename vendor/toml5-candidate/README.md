@@ -3,10 +3,10 @@
 This directory preserves the dependency-path repair qualified against the source
 at commit `412e132aa2ee380d16b74344c18c462974bb1337` (PR #362).
 The four maintained dependency archives are now public and match their approved
-hashes. Active OpenCode/Kilo manifests use the maintained aliases and their locks
-were regenerated against the public npm registry. The adapters themselves have
-not been released with this repair; existing installed versions require a new
-coordinated adapter release. See [RELEASE.md](RELEASE.md).
+hashes. The OpenCode and Kilo Code adapters use the maintained aliases and
+lockfiles generated against the public npm registry. See the [original
+publication record](RELEASE.md) and the [npm package guide](../../docs/NPM-PACKAGES.md)
+for the current integrations and fork descriptions.
 
 ## Active dependency path
 
@@ -28,12 +28,12 @@ needed for `npm ci`. The shipped manifest contains no overrides or local paths.
 install and reinstall. It verifies the SDK's own cross-spawn resolution, checks
 the public adapter types against the bundled plugin declarations, and runs the
 existing runtime checks and low-threshold audit. The historical TOML proposal
-keeps its original packaging. A new coordinated adapter release is required
-for users to receive the updated graph.
+keeps its original packaging. The [1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+delivers the bundled plugin and SDK pairs.
 
 ### Zod dependency pins (2026-10-24)
 
-The active adapter manifests in this candidate select the Zod-patched SDK
+The active adapter manifests select the Zod-patched SDK
 revisions published on 2026-10-24:
 
 - OpenCode adapter: `@opencode-ai/plugin` aliases
@@ -43,7 +43,7 @@ revisions published on 2026-10-24:
   `@sweetsophia/noosphere-kilocode-plugin@7.3.1-noosphere.5`, whose `effect`
   dependency aliases `@sweetsophia/noosphere-effect@4.0.0-beta.57-noosphere.4`.
 - Both current SDK revisions declare `zod: 4.6.7`, and the packed adapter
-  bundles the shared client at exact version `1.15.1`.
+  bundles the shared client at the coordinated release version.
 
 ### Published 2026-10-23 repair (historical)
 

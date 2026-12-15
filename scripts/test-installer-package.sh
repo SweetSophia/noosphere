@@ -296,6 +296,10 @@ assert_doc_gate_rejects() {
   local label="$1" expected="$2"
   shift 2
   "$@"
+  if cmp -s "$root/README.md" "$doc_fixture/README.md"; then
+    echo "documented $label fixture did not change" >&2
+    exit 1
+  fi
   if node "$root/scripts/check-postgres-image-policy.mjs" --packaged-launcher-documents-root "$doc_fixture" \
     > "$tmp/doc-$label.out" 2>&1; then
     echo "documented $label unexpectedly passed" >&2
@@ -313,31 +317,31 @@ assert_doc_gate_rejects() {
 assert_doc_gate_rejects \
   'drifted digest' \
   'must document the published install.sh digest' \
-  sed -i 's/0b5aedae3a35867c2f8f5adc4d701b69b12ce2133ca6b568be9c88899d94be3e/0000000000000000000000000000000000000000000000000000000000000000/' \
+  sed -i -E '/"\$installer" \| sha256sum -c -/s/[a-f0-9]{64}/0000000000000000000000000000000000000000000000000000000000000000/' \
     "$doc_fixture/README.md"
 
 assert_doc_gate_rejects \
   'hard-pinned image' \
   'must default NOOSPHERE_IMAGE instead of overriding an operator export' \
-  sed -i 's|NOOSPHERE_IMAGE="\${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}"|NOOSPHERE_IMAGE=ghcr.io/sweetsophia/noosphere:1.15.3|' \
+  sed -i -E 's|NOOSPHERE_IMAGE="\$\{NOOSPHERE_IMAGE:-([^}]+)\}"|NOOSPHERE_IMAGE=\1|' \
     "$doc_fixture/README.md"
 
 assert_doc_gate_rejects \
   'hard-pinned version' \
   'must default NOOSPHERE_VERSION instead of overriding an operator export' \
-  sed -i 's|NOOSPHERE_VERSION="\${NOOSPHERE_VERSION:-1.15.3}"|NOOSPHERE_VERSION=1.15.3|' \
+  sed -i -E 's|NOOSPHERE_VERSION="\$\{NOOSPHERE_VERSION:-([^}]+)\}"|NOOSPHERE_VERSION=\1|' \
     "$doc_fixture/README.md"
 
 assert_doc_gate_rejects \
   'hard-pinned plugin' \
   'must default NOOSPHERE_PLUGIN_SPEC instead of overriding an operator export' \
-  sed -i 's|NOOSPHERE_PLUGIN_SPEC="\${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}"|NOOSPHERE_PLUGIN_SPEC=npm:@sweetsophia/openclaw-noosphere-memory@1.15.3|' \
+  sed -i -E 's|NOOSPHERE_PLUGIN_SPEC="\$\{NOOSPHERE_PLUGIN_SPEC:-([^}]+)\}"|NOOSPHERE_PLUGIN_SPEC=\1|' \
     "$doc_fixture/README.md"
 
 assert_doc_gate_rejects \
   'mismatched backend tag' \
   'must download the launcher and the backend from the same release tag' \
-  sed -i 's|releases/download/v1.15.3/install-openclaw.sh|releases/download/v1.15.1/install-openclaw.sh|' \
+  sed -i -E 's|releases/download/v[0-9.]+/install-openclaw\.sh|releases/download/v0.0.0/install-openclaw.sh|' \
     "$doc_fixture/README.md"
 
 assert_doc_gate_rejects \
@@ -361,7 +365,7 @@ assert_doc_gate_rejects \
 assert_doc_gate_rejects \
   'wrong release tag' \
   'must document the published release v' \
-  sed -i 's|releases/download/v1.15.3/|releases/download/v9.9.9/|' \
+  sed -i -E 's|releases/download/v[0-9.]+/|releases/download/v0.0.0/|' \
     "$doc_fixture/README.md"
 
 # A document that still carries a valid block must pass.

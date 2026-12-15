@@ -22,6 +22,13 @@ any tag is created.
 
 ## Set up npm Trusted Publishing
 
+Configure the five packages linked below. The [package guide](NPM-PACKAGES.md)
+also lists three separately maintained dependencies under `@sweetsophia`.
+Leave `noosphere-effect`, `noosphere-opencode-plugin` and
+`noosphere-kilocode-plugin` out of `npm-publish.yml`. If this workflow was
+added to a dependency by mistake, remove just that connection in the
+dependency’s **Settings → Trusted publishing** panel.
+
 Wait until the workflow is merged and the release is ready. Each new npm
 connection needs its first successful publication [within two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry).
 An npm package maintainer must open **Settings → Trusted publishing → GitHub Actions**
@@ -65,6 +72,10 @@ tags intact. After publication, check npm's trusted publisher
 and provenance commit for every package against the release SHA.
 The separate `toml-candidate.yml` workflow still references `NPM_TOKEN`.
 Review its requirements before retiring any shared secret.
+
+For package READMEs, link to the release and ask readers to confirm that its
+assets are available. A temporary candidate notice in a tarball will also
+appear on npm after publication. A later GitHub edit cannot change those bytes.
 
 ## Pre-publication gate
 
@@ -116,6 +127,10 @@ update the two blocks and all three pins together in a follow-up change, then
 run both policy modes above. The docs may therefore lag the release being built;
 `--verify-release-files` rejects a release older than the advertised one, but
 does not compare a local rebuild's digests with immutable published digests.
+
+Run `--verify-release-assets` from the exact release commit. It rebuilds
+the expected files, including the Hermes archive and its README. Updating
+that README after publication changes the local archive and launcher hashes.
 
 The guided immutable-commit download documents are different: their
 `versionBoundInstallerCommand` is bound to `VERSION`, so the release PR updates

@@ -1,10 +1,6 @@
 # OpenClaw Noosphere Official Plugin Setup
 
-> **1.15.5 release candidate.** Wait for the
-> [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
-> and all six installer assets before using the 1.15.5 commands below.
-> For a current installation, follow the
-> [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
+> [Noosphere 1.15.5](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5) · [Installation instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install)
 
 This guide documents the official OpenClaw-facing Noosphere install path: a local Noosphere Docker Compose runtime plus the `noosphere-memory` OpenClaw plugin.
 
@@ -167,7 +163,7 @@ Set these environment variables before running the installer when you need non-d
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NOOSPHERE_HOME` | `~/.noosphere` | Runtime directory for Compose files and `.env`. |
-| `NOOSPHERE_CREDENTIALS_FILE` | `${NOOSPHERE_HOME}/credentials.json` | Protected installer credentials. In the next installer release, relative host paths resolve from the launch directory. |
+| `NOOSPHERE_CREDENTIALS_FILE` | `${NOOSPHERE_HOME}/credentials.json` | Protected installer credentials. Relative host paths resolve from the launch directory. |
 | `NOOSPHERE_PORT` | `6578` | Localhost port exposed by the app. |
 | `NOOSPHERE_VERSION` | `1.15.5` (or persisted value on rerun) | GHCR image tag. |
 | `NOOSPHERE_IMAGE` | `ghcr.io/sweetsophia/noosphere:${NOOSPHERE_VERSION}` | Full image reference override. |

@@ -1,10 +1,6 @@
 # Noosphere Memory Provider for Hermes Agent
 
-> **1.15.5 release candidate.** Wait for the
-> [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
-> and all six installer assets before using the 1.15.5 commands below.
-> For a current installation, follow the
-> [published instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
+> [Noosphere 1.15.5](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5) · [Installation instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install)
 
 
 This package contains the Hermes Agent memory-provider integration for Noosphere.
