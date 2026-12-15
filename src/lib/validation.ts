@@ -63,10 +63,20 @@ export function validateSlug(slug: string): { ok: true; slug: string } | { ok: f
   return { ok: true, slug: trimmed };
 }
 
-// Plain-text fields retain the text between tags. Match complete tags first,
-// then discard any stray delimiters, including those in malformed markup.
+// Only copy text between delimiters. A new '<' or end of input means the
+// previous '<' was unmatched, so keep its text without the delimiter.
 export function plainTextLabel(value: string): string {
-  return value.replace(/<[^<>]*>|[<>]/g, "").trim();
+  let text = "";
+  let start = 0;
+  let insideTag = false;
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char !== "<" && char !== ">") continue;
+    if (!insideTag || char === "<") text += value.slice(start, i);
+    insideTag = char === "<";
+    start = i + 1;
+  }
+  return (text + value.slice(start)).trim();
 }
 
 export function sanitizeAuthorName(
