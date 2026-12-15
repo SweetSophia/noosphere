@@ -159,8 +159,30 @@ Use this for stable project facts, decisions, runbooks, and recurring fixes. Do 
 
 Download `install.sh`, `install-openclaw.sh` and their two `.sha256` files from
 the [v1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
-into an empty directory. From that directory, verify both files and select
-Kilo Code to install the 1.15.6 server and adapter together.
+into an empty directory. The following command upgrades the server and
+leaves the plugin entry alone. It selects the stock image even if a custom
+image was previously saved. For a custom deployment, review the
+[upgrade instructions](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#existing-installation)
+and substitute your updated image before running the command.
+
+**Existing setup.** Keep `--core-only`. To upgrade the adapter as well,
+change only the package spec in your existing plugin entry to
+`@sweetsophia/kilocode-noosphere-memory@1.15.6`. Preserve the options and
+restart Kilo Code.
+
+**New local setup.** To configure Kilo Code automatically, replace
+`--core-only` with `--with kilocode` only if you want automatic recall.
+This option replaces any existing plugin options, sets `autoRecall: true`
+and disables auto-save. After restart the first eligible prompt can be
+sent to Noosphere as a recall query.
+
+For automatic local setup, use a loopback `APP_URL` such as
+`http://127.0.0.1:6578`. The installer copies this URL into the plugin.
+Kilo rejects private LAN IPs and non-loopback HTTP. For a LAN or remote
+server, keep `--core-only` and [configure the plugin](#configuration)
+separately with a reachable loopback tunnel or a supported HTTPS endpoint.
+Leave the server bind address unchanged. For manual setup without prompt-time
+recall, set `autoRecall: false` explicitly in the plugin options.
 
 ```bash
 (
@@ -168,20 +190,17 @@ Kilo Code to install the 1.15.6 server and adapter together.
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
   sha256sum -c install.sh.sha256 install-openclaw.sh.sha256
   NOOSPHERE_VERSION=1.15.6 NOOSPHERE_IMAGE=ghcr.io/sweetsophia/noosphere:1.15.6 \
-    bash ./install.sh --non-interactive --with kilocode
+    bash ./install.sh --non-interactive --core-only
 )
 ```
-
-This command selects the stock image. If you use a custom image, review the
-[upgrade instructions](https://github.com/SweetSophia/noosphere/blob/master/docs/INSTALLATION.md#existing-installation)
-and substitute your updated image before running it.
 
 <details>
 <summary>Legacy source installer for 1.15.0</summary>
 
 The source command below defaults to the 1.15.0 application on a fresh host
 and can reuse a saved image on an existing host. It selects the 1.15.0
-adapter. Use the packaged command above for the 1.15.6 security fixes.
+adapter and replaces plugin options, enabling automatic recall. Use the
+packaged command above for the 1.15.6 security fixes.
 
 ```bash
 # Installer commit: 5664cac4055423124a6a0bd0b2953c1f6fc4e09b
