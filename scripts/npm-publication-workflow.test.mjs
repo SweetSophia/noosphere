@@ -160,6 +160,7 @@ test("tag-time policy rejects bypassing any of the five publishers", () => {
       rejects(workflow.replace("      ARTIFACT_ID:", `      ${credential}\n      ARTIFACT_ID:`), authFailure);
     }
     const readOnly = "    permissions:\n      contents: read";
+    rejects(workflow + "\n  extra: &extra\n    permissions: write-all\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo extra\n", /exactly the approved job set/);
     rejects(workflow.replace(readOnly, "    permissions: write-all"), /permissions for package-check/);
     const matrix = workflow.slice(workflow.indexOf("  package-check:\n"), workflow.indexOf("  verify_helper:\n"));
     const indented = matrix.replace(readOnly, readOnly + "\n      id-token: write").replace(/^    /gm, "      ");
@@ -169,7 +170,7 @@ test("tag-time policy rejects bypassing any of the five publishers", () => {
       const start = workflow.indexOf(`      publish_${key}:\n`);
       const reason = new RegExp(`publish_${key} must be a Boolean input`);
       rejects(workflow.slice(0, start) + workflow.slice(start).replace("type: boolean", "type: string").replace("default: false", 'default: "false"'), reason);
-      rejects(workflow.slice(0, start) + workflow.slice(start).replace("default: false", "default: true"), reason);
+      rejects(workflow.slice(0, start) + workflow.slice(start).replace("default: false", "default: true"), new RegExp(`publish_${key} must default to false`));
     }
     for (const key of ["helper", "openclaw", "opencode", "kilocode", "mcp"]) {
       const start = workflow.indexOf(`\n  verify_${key}:\n`);
@@ -177,6 +178,7 @@ test("tag-time policy rejects bypassing any of the five publishers", () => {
       const gate = new RegExp(`verify_${key} must require package-check`);
       rejects(mutate("    needs: package-check\n", ""), gate);
       rejects(mutate("github.event_name == 'push' && ", ""), gate);
+      rejects(mutate(") ||\n", ") || # literal text\n"), gate);
       rejects(mutate(readOnly, "    permissions: write-all"), /permissions for verify_/);
     }
     for (const drift of [
