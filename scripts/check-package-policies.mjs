@@ -378,7 +378,6 @@ const npmPackageCheckContinueOnError = yamlScalarLine(
   4,
 );
 const npmAuditStep = yamlStepBlock(npmPackageCheckJob, "Audit package dependencies");
-const npmPublishMcpCondition = yamlNamedBlock(npmVerifyMcpJob, "if", 4);
 const npmPublishMcpConcurrency = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, "publish_mcp", 2), "concurrency", 4);
 const expectedNoticeAttribution = [
   "When redistributing this Work or a Derivative Work, preserve the applicable",
@@ -610,17 +609,12 @@ expect(
   "Every package-check matrix entry must run the dependency audit.",
 );
 expect(
-  exactBlockLines(npmPublishMcpCondition, [
-    "if: |",
-    "startsWith(github.ref, 'refs/tags/v-mcp-') ||",
-    "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_mcp)",
-  ]) &&
-    exactBlockLines(npmPublishMcpConcurrency, [
-      "concurrency:",
-      "group: npm-publish-noosphere-mcp",
-      "cancel-in-progress: false",
-    ]),
-  "Manual MCP publication must be master-only and MCP releases must be serialized without cancellation.",
+  exactBlockLines(npmPublishMcpConcurrency, [
+    "concurrency:",
+    "group: npm-publish-noosphere-mcp",
+    "cancel-in-progress: false",
+  ]),
+  "MCP releases must be serialized without cancellation.",
 );
 
 expect(
@@ -696,10 +690,18 @@ expect(
 const npmCode = codeLines(npmPublishWorkflow);
 expect(
   !/NPM_TOKEN|NODE_AUTH_TOKEN|registry-url:|_authToken/.test(npmCode) &&
-    npmCode.match(/id-token:/g)?.length === 5 &&
     exactBlockLines(yamlNamedBlock(npmPublishWorkflow, "permissions", 0), ["permissions:", "contents: read"]),
   "npm Trusted Publishing must not grant global OIDC access or use fallback credentials.",
 );
+for (const name of expectedNpmJobNames) {
+  const permissions = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, name, 2), "permissions", 4);
+  expect(
+    name.startsWith("publish_")
+      ? exactBlockLines(permissions, ["permissions:", "contents: read", "id-token: write"])
+      : !permissions,
+    `Trusted Publishing requires ${name} to ${name.startsWith("publish_") ? "request only contents read and OIDC write" : "inherit read-only permissions"}.`,
+  );
+}
 const sharedPublisher = yamlNamedBlock(npmPublishWorkflow, "publish_helper", 2);
 const publishSteps = codeLines(yamlNamedBlock(sharedPublisher, "steps", 4));
 expect(
@@ -716,10 +718,20 @@ for (const [index, key] of ["helper", "openclaw", "opencode", "kilocode", "mcp"]
   const job = `publish_${key}`;
   const code = codeLines(yamlNamedBlock(npmPublishWorkflow, job, 2));
   const verify = `verify_${key}`;
+  const verification = yamlNamedBlock(npmPublishWorkflow, verify, 2);
+  const integration = key === "helper" ? "openclaw" : key;
+  expect(
+    exactBlockLines(yamlNamedBlock(verification, "needs", 4), ["needs: package-check"]) &&
+      exactBlockLines(yamlNamedBlock(verification, "if", 4), [
+        "if: |",
+        `(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v-${integration}-')) ||`,
+        `(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.publish_${integration})`,
+      ]),
+    `${verify} must require package-check and a tag push or explicit master dispatch.`,
+  );
   const needs = key === "openclaw" ? "[verify_openclaw, publish_helper]" : verify;
   expect(
-    code.includes(`needs: ${needs}\n`) &&
-      code.includes("id-token: write") &&
+    exactBlockLines(yamlNamedBlock(code, "needs", 4), [`needs: ${needs}`]) &&
       code.includes(`ARTIFACT_ID: \${{ needs.${verify}.outputs.artifact-id }}`) &&
       code.includes(`LOCAL_INTEGRITY: \${{ needs.${verify}.outputs.integrity }}`) &&
       code.includes(`TARGET: "${expectedNpmMatrixPackages[index][1]}@\${{ needs.${verify}.outputs.version }}"`) &&

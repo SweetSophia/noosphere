@@ -149,16 +149,30 @@ test("tag-time policy rejects bypassing any of the five publishers", () => {
         return true;
       });
     }
+    function rejects(drift, reason) {
+      assert.notEqual(drift, workflow);
+      fs.writeFileSync(workflowPath, drift);
+      assert.throws(() => execFileSync(process.execPath, [policyPath], { stdio: "pipe" }), reason);
+    }
+    const authFailure = /must not grant global OIDC access or use fallback credentials/;
+    rejects(workflow.replace("contents: read", "contents: read\n  id-token: write"), authFailure);
+    rejects(workflow.replace("      ARTIFACT_ID:", "      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n      ARTIFACT_ID:"), authFailure);
+    rejects(workflow.replace("  package-check:\n", "  package-check:\n    permissions: write-all\n"), /package-check to inherit read-only/);
+    rejects(workflow.replace("      id-token: write", "      id-token: none"), /publish_helper to request only/);
+    for (const key of ["helper", "openclaw", "opencode", "kilocode", "mcp"]) {
+      const start = workflow.indexOf(`\n  verify_${key}:\n`);
+      const mutate = (before, after) => workflow.slice(0, start) + workflow.slice(start).replace(before, after);
+      const gate = new RegExp(`verify_${key} must require package-check`);
+      rejects(mutate("    needs: package-check\n", ""), gate);
+      rejects(mutate("github.event_name == 'push' && ", ""), gate);
+      rejects(mutate("    needs: package-check", "    permissions: write-all\n    needs: package-check"), /inherit read-only/);
+    }
     for (const drift of [
-      workflow.replace("contents: read", "contents: read\\n  id-token: write"),
-      workflow.replace("package-manager-cache: false", "NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}"),
       workflow.replace("node-version: 24.24.0", "node-version: 22"),
       workflow.replace("digest-mismatch: error", "digest-mismatch: warn"),
       workflow.replace('bash "$GITHUB_WORKSPACE/scripts/publish-npm-artifact.sh"', "echo skipped"),
     ]) {
-      assert.notEqual(drift, workflow);
-      fs.writeFileSync(workflowPath, drift);
-      assert.throws(() => execFileSync(process.execPath, [policyPath], { stdio: "pipe" }), /Trusted Publishing/);
+      rejects(drift, /Trusted Publishing must download and publish/);
     }
     fs.writeFileSync(workflowPath, workflow + "\n  bypass:\n    steps:\n      - run: npm publish fixture.tgz\n");
     assert.throws(() => execFileSync(process.execPath, [policyPath], { stdio: "pipe" }), (error) => {

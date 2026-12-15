@@ -48,9 +48,12 @@ and SHA-512 before publication. Manual dispatch is restricted to `master`.
 Use it only if the selected commit is the reviewed release commit.
 
 On failure, check the package's connection, expiry and workflow filename.
-Rerun the whole workflow if the artifact has expired. A rerun uses the original
-commit, so tags from before this migration still run the old workflow.
-Leave those tags intact. After publication, check npm's trusted publisher
+If an artifact is missing, rerun the whole workflow within GitHub's
+[30-day rerun window](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+A rerun uses the original commit, so tags from before this migration still
+run the old workflow. After the window closes, prepare a new reviewed release
+or obtain separate approval for recovery at the original SHA. Leave existing
+tags intact. After publication, check npm's trusted publisher
 and provenance commit for every package against the release SHA.
 The separate `toml-candidate.yml` workflow still references `NPM_TOKEN`.
 Review its requirements before retiring any shared secret.
