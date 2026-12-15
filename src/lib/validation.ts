@@ -63,18 +63,18 @@ export function validateSlug(slug: string): { ok: true; slug: string } | { ok: f
   return { ok: true, slug: trimmed };
 }
 
-/**
- * Sanitize an author name to prevent HTML injection and spoofing.
- */
+// Plain-text fields retain the text between tags. Match complete tags first,
+// then discard any stray delimiters, including those in malformed markup.
+export function plainTextLabel(value: string): string {
+  return value.replace(/<[^<>]*>|[<>]/g, "").trim();
+}
+
 export function sanitizeAuthorName(
   raw: string | undefined | null,
   maxLength: number = ARTICLE_LIMITS.maxAuthorNameLength
 ): string {
-  if (!raw) return "";
-  return raw
-    .replace(/<[^>]*>/g, "")
-    .trim()
-    .slice(0, maxLength);
+  if (typeof raw !== "string") return "";
+  return plainTextLabel(raw).slice(0, maxLength);
 }
 
 /**

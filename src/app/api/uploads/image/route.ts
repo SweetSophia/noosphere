@@ -4,6 +4,7 @@ import { Permissions } from "@prisma/client";
 import { requirePermission } from "@/lib/api/auth";
 import { saveUploadedImage } from "@/lib/uploads";
 import { rateLimit } from "@/lib/rate-limit";
+import { plainTextLabel } from "@/lib/validation";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -19,12 +20,15 @@ export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
     const file = formData.get("file");
-    // Sanitize alt text: strip all HTML tags (case-insensitive) and reject JS patterns
     const rawAlt = String(formData.get("alt") ?? "").trim();
-    if (/on\w+\s*=|javascript:/i.test(rawAlt)) {
+    const alt = plainTextLabel(rawAlt).replace(/[\r\n]+/g, " ") || "image";
+    const disallowed = /on\w+\s*=|javascript:/i;
+    if (disallowed.test(rawAlt) || disallowed.test(alt)) {
       return NextResponse.json({ error: "Alt text contains disallowed patterns" }, { status: 400 });
     }
-    const alt = rawAlt.replace(/<[^>]*>/gi, "").trim() || "image";
+    // The editor inserts this response directly into Markdown. Keep the
+    // description literal, including brackets and a trailing backslash.
+    const label = alt.replace(/[\\[\]`*_~$&|]/g, "\\$&");
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "No image uploaded" }, { status: 400 });
@@ -44,7 +48,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       filename: saved.filename,
       url: saved.publicUrl,
-      markdown: `![${alt}](${saved.publicUrl})`,
+      markdown: `![${label}](${saved.publicUrl})`,
       size: file.size,
       extension: path.extname(saved.filename).toLowerCase(),
     });
