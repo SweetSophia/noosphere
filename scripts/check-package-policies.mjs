@@ -693,13 +693,25 @@ expect(
     exactBlockLines(yamlNamedBlock(npmPublishWorkflow, "permissions", 0), ["permissions:", "contents: read"]),
   "npm Trusted Publishing must not grant global OIDC access or use fallback credentials.",
 );
+// Require explicit job permissions. An unrecognized layout must fail closed
+// because these policy checks run before any YAML dependency is installed.
 for (const name of expectedNpmJobNames) {
   const permissions = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, name, 2), "permissions", 4);
+  const allowed = ["permissions:", "contents: read"];
+  if (name.startsWith("publish_")) allowed.push("id-token: write");
   expect(
-    name.startsWith("publish_")
-      ? exactBlockLines(permissions, ["permissions:", "contents: read", "id-token: write"])
-      : !permissions,
-    `Trusted Publishing requires ${name} to ${name.startsWith("publish_") ? "request only contents read and OIDC write" : "inherit read-only permissions"}.`,
+    exactBlockLines(permissions, allowed),
+    `Trusted Publishing requires explicit least-privilege permissions for ${name}.`,
+  );
+}
+const dispatch = yamlNamedBlock(yamlNamedBlock(npmPublishWorkflow, "on", 0), "workflow_dispatch", 2);
+const dispatchInputs = yamlNamedBlock(dispatch, "inputs", 4);
+for (const key of ["openclaw", "opencode", "kilocode", "mcp"]) {
+  const input = yamlNamedBlock(dispatchInputs, `publish_${key}`, 6);
+  expect(
+    exactBlockLines(yamlNamedBlock(input, "type", 8), ["type: boolean"]) &&
+      exactBlockLines(yamlNamedBlock(input, "default", 8), ["default: false"]),
+    `publish_${key} must be a Boolean input defaulting to false.`,
   );
 }
 const sharedPublisher = yamlNamedBlock(npmPublishWorkflow, "publish_helper", 2);

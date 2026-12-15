@@ -63,6 +63,8 @@ permissions:
 
 jobs:
   package-check:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -159,6 +161,8 @@ jobs:
         run: node ../vendor/toml5-candidate/public-consumers.mjs "$RUNNER_TEMP/adapter-package" "$RUNNER_TEMP/adapter-consumers" "${{ matrix.package.dir }}"
 
   verify_helper:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
@@ -233,6 +237,8 @@ jobs:
           if-no-files-found: error
 
   verify_openclaw:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
@@ -320,6 +326,8 @@ jobs:
       - *upload
 
   verify_opencode:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
@@ -405,6 +413,8 @@ jobs:
       - *upload
 
   verify_kilocode:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
@@ -490,6 +500,8 @@ jobs:
       - *upload
 
   verify_mcp:
+    permissions:
+      contents: read
     needs: package-check
     runs-on: ubuntu-latest
     if: |
