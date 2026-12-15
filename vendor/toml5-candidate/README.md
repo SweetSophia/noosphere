@@ -3,10 +3,10 @@
 This directory preserves the dependency-path repair qualified against the source
 at commit `412e132aa2ee380d16b74344c18c462974bb1337` (PR #362).
 The four maintained dependency archives are now public and match their approved
-hashes. Active OpenCode/Kilo manifests use the maintained aliases and their locks
-were regenerated against the public npm registry. The adapters themselves have
-not been released with this repair; existing installed versions require a new
-coordinated adapter release. See [RELEASE.md](RELEASE.md).
+hashes. The OpenCode and Kilo Code adapters use the maintained aliases and
+lockfiles generated against the public npm registry. See the [original
+publication record](RELEASE.md) and the [npm package guide](../../docs/NPM-PACKAGES.md)
+for the current integrations and fork descriptions.
 
 ## Active dependency path
 
@@ -28,12 +28,12 @@ needed for `npm ci`. The shipped manifest contains no overrides or local paths.
 install and reinstall. It verifies the SDK's own cross-spawn resolution, checks
 the public adapter types against the bundled plugin declarations, and runs the
 existing runtime checks and low-threshold audit. The historical TOML proposal
-keeps its original packaging. A new coordinated adapter release is required
-for users to receive the updated graph.
+keeps its original packaging. The [1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+delivers the bundled plugin and SDK pairs.
 
 ### Zod dependency pins (2026-10-24)
 
-The active adapter manifests in this candidate select the Zod-patched SDK
+The active adapter manifests select the Zod-patched SDK
 revisions published on 2026-10-24:
 
 - OpenCode adapter: `@opencode-ai/plugin` aliases
@@ -43,7 +43,7 @@ revisions published on 2026-10-24:
   `@sweetsophia/noosphere-kilocode-plugin@7.3.1-noosphere.5`, whose `effect`
   dependency aliases `@sweetsophia/noosphere-effect@4.0.0-beta.57-noosphere.4`.
 - Both current SDK revisions declare `zod: 4.6.7`, and the packed adapter
-  bundles the shared client at exact version `1.15.1`.
+  bundles the shared client at the coordinated release version.
 
 ### Published 2026-10-23 repair (historical)
 
@@ -193,7 +193,7 @@ directory excluded from the application's root TypeScript compilation. Consumer
 types are checked separately with `strict` and `skipLibCheck=false` after actual
 installation. A successful workflow qualifies the local graph, not publication.
 
-### Active public-registry consumers (2026-10-23)
+### Historical public-registry checks (2026-10-23)
 
 The four published dependency archives were downloaded from npm and verified
 against both approved digests and their declared dependency edges. Node 22.23.4
@@ -201,7 +201,7 @@ clean source installs, typechecks, builds and 11 adapter tests pass. The regener
 locks also refresh compatible Effect transitives within their declared ranges.
 Committed adapter runtime output remains unchanged.
 
-The active `1.15.0` adapter tarballs produced by `pack-adapter.mjs` pass fresh public
+The `1.15.0` adapter tarballs produced by `pack-adapter.mjs` passed fresh public
 consumer install/reinstall, full dependency-tree validation, `audit --audit-level=low`,
 24 runtime cases and two strict TypeScript consumers. Every installed TOML in these
 consumer trees is 5.0.1. The private client is bundled; no loopback registry,
@@ -273,8 +273,8 @@ Use `kilo` for Kilo's binary and adapter archive. No preinstalled `node_modules`
 host home/configuration, credentials or model calls are used. The host's unrelated
 global SDK bootstrap still warns because its original SDK is not in this offline
 cache; Kilo's baseline semantic-search warning remains. This qualifies the
-Noosphere adapter graph and host-managed installation of its tarball. Looking up
-a newly released adapter version by registry name remains a release smoke check.
+Noosphere adapter graph and host-managed installation of its tarball. Run the
+[public npm host check](#public-npm-host-check) separately after publication.
 
 ### Historical Node 24 snapshot
 
@@ -306,30 +306,49 @@ The historical private execution receipts/reports are not copied into Git: they
 contain machine-local paths. The harness above makes new qualification repeatable;
 it does not retroactively turn the historical local runs into hosted CI evidence.
 
-## Remaining release work
+## Adapter delivery and verification
 
-The concrete artifact identities and ordered activation steps are in
-[RELEASE.md](RELEASE.md). Publication of the four dependency archives was approved
-on 2026-10-23; adapter publication requires separate authorization. The manual
-GitHub job uses the repository's npm token; pull-request jobs never publish.
+The [October 2026 plan](RELEASE.md) covered the four dependency archives.
+The separate [OpenCode](https://www.npmjs.com/package/@sweetsophia/opencode-noosphere-memory/v/1.15.5)
+and [Kilo Code](https://www.npmjs.com/package/@sweetsophia/kilocode-noosphere-memory/v/1.15.5)
+adapters shipped on npm with Noosphere 1.15.5. Both public tarballs matched the
+reviewed packages and included the private client, plugin and SDK. Existing
+installations pick up the repair when they upgrade.
 
-1. Coordinate a new adapter release version and obtain its separate publication
-   authorization. Keep the source client's local `file:` edge and publish only
-   the qualified `pack-adapter.mjs` archive; the private client remains unpublished.
-2. Repeat clean installed-consumer checks for that release archive, verify its
-   registry bytes, and smoke-test host lookup of the released adapter version.
-   Current public dependency and actual host-managed tarball checks are recorded
-   above; an adapter release has not yet been delivered to installed users.
-3. Reconcile the other open security/PR gates independently. No Braces probe,
-   substitute probe, KaTeX remediation, broad security stress, merge or deployment
-   is part of this proposal.
+For each [coordinated release](../../docs/COORDINATED-RELEASE.md), publish the
+qualified `pack-adapter.mjs` archives, verify the registry bytes and repeat
+the clean consumer checks.
 
-Full TOML conformance and unsafe-large-integer compatibility are not claimed:
-TOML 5 uses null-prototype tables and unchanged Effect parsing rejects unsafe
-integers without opting into bigint. Overall PR/release readiness requires the
-remaining gates above.
-Only explicit manual dispatch enables the dependency publication job; its accepted
-submission receipts and verified-publication receipts are distinct evidence.
+TOML 5 returns null-prototype tables. Effect uses the default parser options,
+which reject integers outside JavaScript’s safe range. The tests cover these
+boundaries without claiming full TOML conformance.
+
+### Public npm host check
+
+After publication, replace `X.Y.Z` with the exact coordinated release version.
+Give each host a disposable environment with fresh home, config, data,
+state and cache directories, including a fresh npm cache. Allow access
+to the public npm registry. Leave credentials and model providers unconfigured.
+
+1. Configure OpenCode with `@sweetsophia/opencode-noosphere-memory@X.Y.Z`
+   and Kilo Code with `@sweetsophia/kilocode-noosphere-memory@X.Y.Z`.
+   Let each host install its plugin from npm. A bare name, `latest`, a local
+   tarball or a preinstalled plugin cannot verify delivery of that version.
+2. Read the adapter's `package.json` from the host's new installation. Require
+   the expected scoped package name and version `X.Y.Z` in each host.
+3. Check each host's tool registry for `noosphere_recall`, `noosphere_save`,
+   `noosphere_status` and `noosphere_topics`. Confirm that the save schema
+   exposes `restrictedTags` as an array. No model or tool call is needed.
+
+Record both host versions and the installed adapter versions with the results.
+Keep `host-probe.mjs` offline for the separate local checks above.
+
+On 2026-12-15, OpenCode 1.19.5 and Kilo Code 7.8.27 each installed their
+1.15.5 adapter from public npm in separate disposable Linux containers.
+Both installed manifests matched the requested name and version. Both hosts
+registered all four tools, exposed the expected `restrictedTags` array and
+resolved TOML 5.0.1. This check covered plugin loading and schema discovery
+without calling a model or a Noosphere server.
 
 ## Failure ownership and proxy maintenance
 

@@ -22,6 +22,13 @@ any tag is created.
 
 ## Set up npm Trusted Publishing
 
+Configure the five packages linked below. The [package guide](NPM-PACKAGES.md)
+also lists three separately maintained dependencies under `@sweetsophia`.
+Leave `noosphere-effect`, `noosphere-opencode-plugin` and
+`noosphere-kilocode-plugin` out of `npm-publish.yml`. If this workflow was
+added to a dependency by mistake, remove just that connection in the
+dependency’s **Settings → Trusted publishing** panel.
+
 Wait until the workflow is merged and the release is ready. Each new npm
 connection needs its first successful publication [within two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry).
 An npm package maintainer must open **Settings → Trusted publishing → GitHub Actions**
@@ -65,6 +72,10 @@ tags intact. After publication, check npm's trusted publisher
 and provenance commit for every package against the release SHA.
 The separate `toml-candidate.yml` workflow still references `NPM_TOKEN`.
 Review its requirements before retiring any shared secret.
+
+For package READMEs, link to the release and ask readers to confirm that its
+assets are available. A temporary candidate notice in a tarball will also
+appear on npm after publication. A later GitHub edit cannot change those bytes.
 
 ## Pre-publication gate
 
@@ -116,6 +127,12 @@ update the two blocks and all three pins together in a follow-up change, then
 run both policy modes above. The docs may therefore lag the release being built;
 `--verify-release-files` rejects a release older than the advertised one, but
 does not compare a local rebuild's digests with immutable published digests.
+
+Run `--verify-release-assets` from the exact release commit. Keep the bundled
+`hermes-noosphere-memory/README.md` unchanged in the documentation follow-up.
+Even a banner edit changes the archive hash embedded in a rebuilt launcher.
+That launcher would reject the published archive at the same versioned URL.
+Update the bundled README with the next version bump.
 
 The guided immutable-commit download documents are different: their
 `versionBoundInstallerCommand` is bound to `VERSION`, so the release PR updates
@@ -175,6 +192,10 @@ Verify independently of workflow exit status:
 - all six tag object targets equal the reviewed release commit;
 - checksum-pinned installer bytes remain retrievable and match their advertised
   SHA-256.
+
+Run the [public npm host check](../vendor/toml5-candidate/README.md#public-npm-host-check)
+for OpenCode and Kilo Code. Verify each host installs the exact released
+adapter version in a fresh environment and registers all four tools.
 
 Publication is not production activation. Upgrade a stateful installation only
 after artifact readback, a fresh backup, environment-specific repair

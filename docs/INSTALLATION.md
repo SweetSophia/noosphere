@@ -19,18 +19,17 @@ The installer checks its prerequisites before changing the machine.
 
 ### Run the installer
 
-The published `v1.15.3` release assets are coupled to the coordinated
-`v1.15.3` image, packages, and Hermes archive. Before running the installer,
+The published `v1.15.5` release assets are coupled to the coordinated
+`v1.15.5` image, packages, and Hermes archive. Before running the installer,
 confirm that the
-[`v1.15.3` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.3)
+[`v1.15.5` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
 exists with all six installer assets. Merging the installer source does not by
 itself publish those artifacts.
 
 Use the [packaged launcher](#packaged-launcher) to install the published
-1.15.3 image and integrations. The [verified two-file download](#auditable-download)
-targets the 1.15.5 candidate and must wait for publication. Its source launcher
-selects 1.15.5 for the image and OpenClaw and retains the **1.15.0** pins for
-Hermes, OpenCode and Kilo Code.
+1.15.5 image and integrations. The [verified two-file download](#auditable-download)
+uses a pinned source revision. Its launcher selects 1.15.5 for the image and
+OpenClaw and retains the **1.15.0** pins for Hermes, OpenCode and Kilo Code.
 
 The installer can prompt through `/dev/tty`. It:
 
@@ -43,10 +42,10 @@ The installer can prompt through `/dev/tty`. It:
 6. starts and verifies PostgreSQL, Redis, migrations, bootstrap, and Noosphere;
 7. configures the integrations you selected.
 
-In a source checkout, the launcher instead verifies its adjacent backend against
-`SOURCE_BACKEND_SHA256`. The remote URL and `BACKEND_SHA256` remain a separate
-published pair until coordinated publication. Packaging binds both checksums to
-the packaged backend. Source changes do not update a published backend or image.
+In a source checkout, the launcher verifies the adjacent backend against
+`SOURCE_BACKEND_SHA256`. The standalone fallback keeps its older remote URL
+and `BACKEND_SHA256`. The packaged launcher verifies either path against
+the same release backend.
 
 On success, open:
 
@@ -76,7 +75,7 @@ the file locally when you need to sign in:
 less ~/.noosphere/credentials.json
 ```
 
-The next installer release resolves relative host paths such as
+The installer resolves relative host paths such as
 `NOOSPHERE_CREDENTIALS_FILE=./keys.json` and `NOOSPHERE_SECRETS_FILE`
 from the directory where you launch the installer. Supply a filename without
 a trailing slash. Use a private directory you own, without symlink components
@@ -103,7 +102,7 @@ existing permissions, scopes and principal binding. Bootstrap rejects a revoked
 credential. If you explicitly request full access, it also rejects an existing
 credential that is bound to an agent, lacks ADMIN permission or lacks `*` scope.
 
-The next installer release adds a read-only credential check against the running
+The installer checks credentials with a read-only query against the running
 managed PostgreSQL container before it starts a planned upgrade. A revoked key,
 an incompatible full-access request, or missing permission to create a required
 integration key stops the upgrade before shutdown. If the app is running and
@@ -147,9 +146,8 @@ It is never enabled by default.
 
 For OpenClaw 2026.11.10, review [plugin consent and conversation
 permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
-before using the 1.15.5 installer. The published 1.15.3 installer still
-writes the older hook setting. Use `--core-only` and configure the plugin
-separately on hosts that reject that setting.
+before using the 1.15.5 installer. Use `--core-only` if you want to configure
+the plugin separately.
 
 ```text
 --with openclaw,hermes,opencode,kilocode
@@ -178,10 +176,8 @@ queries, decline OpenClaw or add `--core-only` and keep `autoRecall: false`
 locally. Review [OpenClaw permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
 before accepting the prompt.
 
-The command below targets the **1.15.5 release candidate**. Wait for the
-coordinated [v1.15.5 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
-and all six installer assets before using it. For the published version,
-use the [1.15.3 packaged launcher](#packaged-launcher).
+For matching versions across all integrations, use the
+[1.15.5 packaged launcher](#packaged-launcher).
 
 Download the launcher and its reviewed backend into one private directory and
 check both SHA-256 values before execution. Keeping the sibling filename is
@@ -214,12 +210,14 @@ bundle before using them. The temporary directory is removed on exit.
 
 ### Packaged launcher
 
-The published installer enables automatic recall and the legacy hook, which
-can send prompts and recent turns to Noosphere. Replace `--with openclaw`
-with `--core-only` to leave plugin settings unchanged.
+Selecting OpenClaw resets `autoRecall` to `true`. With hook access, prompts
+and recent turns can reach Noosphere. Legacy-only hosts also get
+`allowPromptInjection: true`. Review [OpenClaw permissions](OPENCLAW-OFFICIAL-PLUGIN-SETUP.md#review-openclaw-permissions)
+before running the command. Replace `--with openclaw` with `--core-only`
+to leave plugin settings unchanged.
 
 The release assets are the coordinated path: the launcher, its backend and the
-Hermes archive all carry the same `1.15.3` pins, so every surface the launcher
+Hermes archive all carry the same `1.15.5` pins, so every surface the launcher
 installs lands on one version. Download both files from the release, verify
 both checksums, and run them.
 
@@ -231,11 +229,11 @@ both checksums, and run them.
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://github.com/SweetSophia/noosphere/releases/download/v1.15.3/install.sh -o "$installer"
-  curl -fsSL https://github.com/SweetSophia/noosphere/releases/download/v1.15.3/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' '0b5aedae3a35867c2f8f5adc4d701b69b12ce2133ca6b568be9c88899d94be3e' "$installer" | sha256sum -c -
-  printf '%s  %s\n' '5269de0467b812a48a229afa23dde1d837078d0fd9937e11bb82a8d1d1675bb1' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.3}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.3}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.3}" bash "$installer" --non-interactive --with openclaw
+  curl -fsSL https://github.com/SweetSophia/noosphere/releases/download/v1.15.5/install.sh -o "$installer"
+  curl -fsSL https://github.com/SweetSophia/noosphere/releases/download/v1.15.5/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'bdbdc4f05305a3a227d9a41d72e583fd5a9c5f960e9d9a453017ac5850c367cb' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'e967f08677cdd9de0c3195745784902821c1c6b2e6324fe976ea98c0242ed8bb' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.5}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.5}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.5}" bash "$installer" --non-interactive --with openclaw
 )
 ```
 
@@ -244,7 +242,12 @@ command is non-interactive and selects its integrations explicitly; it never
 guesses which agent configuration to mutate. Add `hermes`, `opencode` or
 `kilocode` to the `--with` list to configure those surfaces as well - the
 packaged launcher resolves the Hermes archive and the OpenCode and Kilo Code
-packages to `1.15.3` too.
+packages to `1.15.5` too.
+
+For Hermes alone, replace `--with openclaw` with `--with hermes`. The
+[published 1.15.5 archive](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+still contains the pre-publication notice in its README. The launcher
+verifies that exact archive before installing the provider.
 
 Each setting is a default that the launcher applies when the environment does
 not already carry one, so an operator who exported `NOOSPHERE_IMAGE`,
@@ -252,7 +255,7 @@ not already carry one, so an operator who exported `NOOSPHERE_IMAGE`,
 custom-image caveat from the audited block applies here too: for an existing
 installation using a custom image, export `NOOSPHERE_IMAGE` explicitly before
 running this block. The version-bound default does not reuse a persisted image
-automatically, so without that export the stock `1.15.3` image replaces it.
+automatically, so without that export the stock `1.15.5` image replaces it.
 
 ## Fresh install versus upgrade
 
@@ -295,14 +298,14 @@ Noosphere into another deployment system. It is intentionally more detailed
 than the guided Quick Start.
 
 ```bash
-git clone --branch v1.15.3 --depth 1 https://github.com/SweetSophia/noosphere.git
+git clone --branch v1.15.5 --depth 1 https://github.com/SweetSophia/noosphere.git
 cd noosphere
 cp noosphere.env.example .env
 ```
 
 Edit `.env` and set at least:
 
-- `NOOSPHERE_VERSION=1.15.3`
+- `NOOSPHERE_VERSION=1.15.5`
 - distinct `POSTGRES_PASSWORD`, `POSTGRES_MIGRATION_PASSWORD`, and
   `POSTGRES_APP_PASSWORD` values
 - `NEXTAUTH_SECRET`
