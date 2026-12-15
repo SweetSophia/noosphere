@@ -341,7 +341,7 @@ assert_doc_gate_rejects \
 assert_doc_gate_rejects \
   'mismatched backend tag' \
   'must download the launcher and the backend from the same release tag' \
-  sed -i -E 's|releases/download/v[0-9.]+/install-openclaw\.sh|releases/download/v0.0.0/install-openclaw.sh|' \
+  sed -i -E 's|(releases/download/v[0-9][^/[:space:]]*)/install-openclaw\.sh|\1-drift/install-openclaw.sh|' \
     "$doc_fixture/README.md"
 
 assert_doc_gate_rejects \
@@ -365,7 +365,7 @@ assert_doc_gate_rejects \
 assert_doc_gate_rejects \
   'wrong release tag' \
   'must document the published release v' \
-  sed -i -E 's|releases/download/v[0-9.]+/|releases/download/v0.0.0/|' \
+  sed -i -E 's|(releases/download/v[0-9][^/[:space:]]*)/|\1-drift/|g' \
     "$doc_fixture/README.md"
 
 # A document that still carries a valid block must pass.

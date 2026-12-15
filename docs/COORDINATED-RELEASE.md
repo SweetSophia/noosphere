@@ -128,9 +128,11 @@ run both policy modes above. The docs may therefore lag the release being built;
 `--verify-release-files` rejects a release older than the advertised one, but
 does not compare a local rebuild's digests with immutable published digests.
 
-Run `--verify-release-assets` from the exact release commit. It rebuilds
-the expected files, including the Hermes archive and its README. Updating
-that README after publication changes the local archive and launcher hashes.
+Run `--verify-release-assets` from the exact release commit. Keep the bundled
+`hermes-noosphere-memory/README.md` unchanged in the documentation follow-up.
+Even a banner edit changes the archive hash embedded in a rebuilt launcher.
+That launcher would reject the published archive at the same versioned URL.
+Update the bundled README with the next version bump.
 
 The guided immutable-commit download documents are different: their
 `versionBoundInstallerCommand` is bound to `VERSION`, so the release PR updates

@@ -18,8 +18,9 @@ manifest so downstream installs use the same parser.
 | OpenCode | `4.0.0-beta.65` | `4.0.0-beta.65-noosphere.3` |
 | Kilo Code | `4.0.0-beta.57` | `4.0.0-beta.57-noosphere.4` |
 
-The Kilo Code build also restores a missing TypeScript declaration and its
-source map. Both retain upstream runtime code. TOML tables have a null
+The Kilo Code build adds the missing `SchemaErrorTypeId` declaration and
+adjusts the existing TypeScript declaration map. Both builds retain the
+upstream runtime code. TOML tables have a null
 prototype, and integers outside the safe JavaScript number range fail to
 parse with the default options. Use `Object.hasOwn(table, key)` to check keys.
 

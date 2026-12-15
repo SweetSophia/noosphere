@@ -244,6 +244,11 @@ guesses which agent configuration to mutate. Add `hermes`, `opencode` or
 packaged launcher resolves the Hermes archive and the OpenCode and Kilo Code
 packages to `1.15.5` too.
 
+For Hermes alone, replace `--with openclaw` with `--with hermes`. The
+[published 1.15.5 archive](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+still contains the pre-publication notice in its README. The launcher
+verifies that exact archive before installing the provider.
+
 Each setting is a default that the launcher applies when the environment does
 not already carry one, so an operator who exported `NOOSPHERE_IMAGE`,
 `NOOSPHERE_VERSION` or `NOOSPHERE_PLUGIN_SPEC` keeps their own value. The

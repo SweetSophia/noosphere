@@ -1,5 +1,9 @@
 # TOML candidate publication and activation plan
 
+> **Historical record from October 2026.** The adapter release steps below
+> were pending at the time. See [adapter delivery and verification](README.md#adapter-delivery-and-verification)
+> for the published 1.15.5 adapters and current release checks.
+
 Status: **all four dependencies published and public bytes verified on 2026-10-23**.
 The active adapter aliases/locks are qualified against the public registry on
 Node 22. Approval covered only the four exact dependency archives below; adapter

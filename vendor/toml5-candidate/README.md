@@ -193,7 +193,7 @@ directory excluded from the application's root TypeScript compilation. Consumer
 types are checked separately with `strict` and `skipLibCheck=false` after actual
 installation. A successful workflow qualifies the local graph, not publication.
 
-### Active public-registry consumers (2026-10-23)
+### Historical public-registry checks (2026-10-23)
 
 The four published dependency archives were downloaded from npm and verified
 against both approved digests and their declared dependency edges. Node 22.23.4
@@ -201,7 +201,7 @@ clean source installs, typechecks, builds and 11 adapter tests pass. The regener
 locks also refresh compatible Effect transitives within their declared ranges.
 Committed adapter runtime output remains unchanged.
 
-The active `1.15.0` adapter tarballs produced by `pack-adapter.mjs` pass fresh public
+The `1.15.0` adapter tarballs produced by `pack-adapter.mjs` passed fresh public
 consumer install/reinstall, full dependency-tree validation, `audit --audit-level=low`,
 24 runtime cases and two strict TypeScript consumers. Every installed TOML in these
 consumer trees is 5.0.1. The private client is bundled; no loopback registry,
@@ -306,30 +306,23 @@ The historical private execution receipts/reports are not copied into Git: they
 contain machine-local paths. The harness above makes new qualification repeatable;
 it does not retroactively turn the historical local runs into hosted CI evidence.
 
-## Remaining release work
+## Adapter delivery and verification
 
-The concrete artifact identities and ordered activation steps are in
-[RELEASE.md](RELEASE.md). Publication of the four dependency archives was approved
-on 2026-10-23; adapter publication requires separate authorization. The manual
-GitHub job uses the repository's npm token; pull-request jobs never publish.
+The [October 2026 plan](RELEASE.md) covered the four dependency archives.
+The separate [OpenCode](https://www.npmjs.com/package/@sweetsophia/opencode-noosphere-memory/v/1.15.5)
+and [Kilo Code](https://www.npmjs.com/package/@sweetsophia/kilocode-noosphere-memory/v/1.15.5)
+adapters shipped on npm with Noosphere 1.15.5. Both public tarballs matched the
+reviewed packages and included the private client, plugin and SDK. Existing
+installations pick up the repair when they upgrade.
 
-1. Coordinate a new adapter release version and obtain its separate publication
-   authorization. Keep the source client's local `file:` edge and publish only
-   the qualified `pack-adapter.mjs` archive; the private client remains unpublished.
-2. Repeat clean installed-consumer checks for that release archive, verify its
-   registry bytes, and smoke-test host lookup of the released adapter version.
-   Current public dependency and actual host-managed tarball checks are recorded
-   above; an adapter release has not yet been delivered to installed users.
-3. Reconcile the other open security/PR gates independently. No Braces probe,
-   substitute probe, KaTeX remediation, broad security stress, merge or deployment
-   is part of this proposal.
+For each [coordinated release](../../docs/COORDINATED-RELEASE.md), publish the
+qualified `pack-adapter.mjs` archives, verify the registry bytes and repeat
+the clean consumer checks. Check host lookup by released package name
+separately. The offline host tests above loaded local tarballs.
 
-Full TOML conformance and unsafe-large-integer compatibility are not claimed:
-TOML 5 uses null-prototype tables and unchanged Effect parsing rejects unsafe
-integers without opting into bigint. Overall PR/release readiness requires the
-remaining gates above.
-Only explicit manual dispatch enables the dependency publication job; its accepted
-submission receipts and verified-publication receipts are distinct evidence.
+TOML 5 returns null-prototype tables. Effect uses the default parser options,
+which reject integers outside JavaScript’s safe range. The tests cover these
+boundaries without claiming full TOML conformance.
 
 ## Failure ownership and proxy maintenance
 
