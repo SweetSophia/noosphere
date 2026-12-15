@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test, { after, before } from "node:test";
-import { Permissions } from "@prisma/client";
+import { Permissions, PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool, type PoolClient } from "pg";
 import { prisma } from "@/lib/prisma";
 import {
@@ -271,26 +272,33 @@ test("a session revocation holding the lineage lock defeats concurrent recall hy
     },
   });
 
+  // Use the fixture pool for the reader, even when PG_POOL_MAX=1 leaves
+  // the application pool occupied by the revocation.
   const blocker = await pool.connect();
+  const reader = new PrismaClient({ adapter: new PrismaPg(pool) });
+  const pending: Promise<unknown>[] = [];
+  function track<T>(operation: Promise<T>) {
+    pending.push(operation.catch(() => undefined));
+    return operation;
+  }
   try {
     await blocker.query("BEGIN");
     await blocker.query(
       'SELECT id FROM "MemoryCapture" WHERE id = $1 FOR UPDATE',
       [capture.id],
     );
-    const revocation = revokeMemorySession({
+    const revocation = track(revokeMemorySession({
       principalId: principal.id,
       sourceSessionId,
       keyring,
-    });
+    }));
     // quarantineLineage updates the session lineage before its captures.
     // Block the capture update so revocation already owns the lineage lock.
     // Queuing both operations behind a third lineage owner proves no winner.
     const revokers = await waitForLockWaiters(blocker, 1);
     assert.equal(revokers.length, 1, "expected exactly one revocation backend");
-    const hydration = new NoosphereProvider({ allowedScopes: [scopeTag] }).getById(
-      article.id,
-    );
+    const provider = new NoosphereProvider({ prisma: reader, allowedScopes: [scopeTag] });
+    const hydration = track(provider.getById(article.id));
     await waitForLockWaiters(blocker, 1, 5_000, revokers[0]);
 
     await blocker.query("COMMIT");
@@ -307,6 +315,8 @@ test("a session revocation holding the lineage lock defeats concurrent recall hy
   } finally {
     await rollbackIfNeeded(blocker);
     blocker.release();
+    await Promise.all(pending);
+    await reader.$disconnect();
   }
 });
 
