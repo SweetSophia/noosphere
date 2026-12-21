@@ -25,10 +25,10 @@ The old long-form README is preserved at [README-legacy.md](README-legacy.md).
 
 ## Current release
 
-[Noosphere 1.15.5](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+[Noosphere 1.15.7](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.7)
 includes the AMD64 and ARM64 application image, five npm packages, the Hermes
-provider and the verified installer assets. Upgrade directly from 1.15.3 using
-the [packaged launcher](#install). Only the container image shipped for 1.15.4.
+provider and the verified installer assets. Upgrade directly from 1.15.6 using
+the [packaged launcher](#install).
 
 The installer checks credentials before stopping a running app for an upgrade.
 If it reports a revoked key or missing permissions, follow the
@@ -46,15 +46,15 @@ machine.
 
 ### Install
 
-The published `v1.15.5` release assets are coupled to the coordinated
-`v1.15.5` image, packages, and Hermes archive. Before running the installer,
+The published `v1.15.7` release assets are coupled to the coordinated
+`v1.15.7` image, packages, and Hermes archive. Before running the installer,
 confirm that the
-[`v1.15.5` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.5)
+[`v1.15.7` release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.7)
 exists with all six installer assets; a merged commit alone is not a release.
 
 **Packaged launcher (recommended).** The release assets are the coordinated
 path: the launcher, its backend and the Hermes archive all carry the same
-`1.15.5` pins, so every surface the launcher installs lands on one version.
+`1.15.7` pins, so every surface the launcher installs lands on one version.
 Download both files from the release and verify both checksums before running
 them.
 
@@ -72,11 +72,11 @@ to leave plugin settings unchanged.
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://github.com/SweetSophia/noosphere/releases/download/v1.15.5/install.sh -o "$installer"
-  curl -fsSL https://github.com/SweetSophia/noosphere/releases/download/v1.15.5/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'bdbdc4f05305a3a227d9a41d72e583fd5a9c5f960e9d9a453017ac5850c367cb' "$installer" | sha256sum -c -
-  printf '%s  %s\n' 'e967f08677cdd9de0c3195745784902821c1c6b2e6324fe976ea98c0242ed8bb' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.5}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.5}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.5}" bash "$installer" --non-interactive --with openclaw
+  curl -fsSL https://github.com/SweetSophia/noosphere/releases/download/v1.15.7/install.sh -o "$installer"
+  curl -fsSL https://github.com/SweetSophia/noosphere/releases/download/v1.15.7/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' 'f91aacb756b27751f0ccebb097f60d4cd02aeaa050d96058341a16d87acc5243' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'ad9286d882fe658d21cf075d407a51285b540d5791232abc987fae2cd95a12a9' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.7}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.7}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.7}" bash "$installer" --non-interactive --with openclaw
 )
 ```
 
@@ -84,7 +84,7 @@ The command is non-interactive and selects its integrations explicitly; it
 never guesses which agent configuration to mutate. Add `hermes`, `opencode` or
 `kilocode` to the `--with` list to configure those surfaces as well - the
 packaged launcher resolves the Hermes archive and the OpenCode and Kilo Code
-packages to `1.15.5` too.
+packages to `1.15.7` too.
 
 Each setting is a default that the launcher applies when the environment does
 not already carry one, so an operator who exported `NOOSPHERE_IMAGE`,
@@ -92,7 +92,7 @@ not already carry one, so an operator who exported `NOOSPHERE_IMAGE`,
 caveat carries over from the audited block: for an existing installation using
 a custom image, export `NOOSPHERE_IMAGE` explicitly before running this block.
 The version-bound default does not reuse a persisted image automatically, so
-without that export the stock `1.15.5` image replaces it.
+without that export the stock `1.15.7` image replaces it.
 
 The launcher detects an existing installation, preserves the named PostgreSQL
 volume and its configuration, and uses the guarded stateful upgrade path. It
@@ -175,7 +175,7 @@ machine, for example `OPENCLAW_NOOSPHERE_API_KEY`,
 Install the Codex CLI integration independently of the core Docker installer:
 
 ```bash
-npx -y @sweetsophia/noosphere-mcp@1.15.5 install-codex
+npx -y @sweetsophia/noosphere-mcp@1.15.7 install-codex
 ```
 
 The command stores the MCP launcher, skill, and approved environment-variable
