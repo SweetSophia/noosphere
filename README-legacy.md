@@ -1,7 +1,7 @@
 # Noosphere
 
-> Before using the 1.15.6 commands below, confirm that the
-> [1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
+> Before using the 1.15.7 commands below, confirm that the
+> [1.15.7 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.7)
 > includes all six installer assets. See the [current installation instructions](https://github.com/SweetSophia/noosphere/blob/master/README.md#install).
 
 
@@ -434,8 +434,8 @@ For an existing installation using a custom image, export `NOOSPHERE_IMAGE` expl
 before running this block. The version-bound default does not reuse a persisted image automatically.
 
 ```bash
-# Installer commit: 5664cac4055423124a6a0bd0b2953c1f6fc4e09b
-# Expected SHA-256: aa8e8ba067e958bb3cb283d0495ce0be04b6e12fd32d209496ed9cadd1abbc56
+# Installer commit: a885c6df54330b20beb36bfbb73f01f9d35db5af
+# Expected SHA-256: 1d52892e506f67c4b7d36d62bf783da236b43059aeb5a75ab906b1cc565d7460
 (
   set -e
   installer_dir="$(mktemp -d)"
@@ -443,11 +443,11 @@ before running this block. The version-bound default does not reuse a persisted 
   installer="$installer_dir/install.sh"
   backend="$installer_dir/install-openclaw.sh"
   unset NOOSPHERE_BACKEND_PATH NOOSPHERE_BACKEND_OVERRIDE_SHA256
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5664cac4055423124a6a0bd0b2953c1f6fc4e09b/install.sh -o "$installer"
-  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/5664cac4055423124a6a0bd0b2953c1f6fc4e09b/install-openclaw.sh -o "$backend"
-  printf '%s  %s\n' 'aa8e8ba067e958bb3cb283d0495ce0be04b6e12fd32d209496ed9cadd1abbc56' "$installer" | sha256sum -c -
-  printf '%s  %s\n' 'aaf57bd834862e74107d73ab68a3ff6753dc8aef4b500b9ce7ccfa4e5a205fa6' "$backend" | sha256sum -c -
-  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.6}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.6}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.6}" bash "$installer" --non-interactive --with openclaw
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/a885c6df54330b20beb36bfbb73f01f9d35db5af/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/SweetSophia/noosphere/a885c6df54330b20beb36bfbb73f01f9d35db5af/install-openclaw.sh -o "$backend"
+  printf '%s  %s\n' '1d52892e506f67c4b7d36d62bf783da236b43059aeb5a75ab906b1cc565d7460' "$installer" | sha256sum -c -
+  printf '%s  %s\n' 'ad9286d882fe658d21cf075d407a51285b540d5791232abc987fae2cd95a12a9' "$backend" | sha256sum -c -
+  NOOSPHERE_VERSION="${NOOSPHERE_VERSION:-1.15.7}" NOOSPHERE_IMAGE="${NOOSPHERE_IMAGE:-ghcr.io/sweetsophia/noosphere:1.15.7}" NOOSPHERE_PLUGIN_SPEC="${NOOSPHERE_PLUGIN_SPEC:-npm:@sweetsophia/openclaw-noosphere-memory@1.15.7}" bash "$installer" --non-interactive --with openclaw
 )
 ```
 
@@ -620,7 +620,7 @@ scoped npm plugins from this config:
 ```json
 {
   "plugin": [
-    "@sweetsophia/opencode-noosphere-memory@1.15.6"
+    "@sweetsophia/opencode-noosphere-memory@1.15.7"
   ]
 }
 ```
@@ -628,7 +628,7 @@ scoped npm plugins from this config:
 Optional explicit global install:
 
 ```bash
-npm install -g @sweetsophia/opencode-noosphere-memory@1.15.6
+npm install -g @sweetsophia/opencode-noosphere-memory@1.15.7
 export OPENCODE_NOOSPHERE_API_KEY="noo_..."
 ```
 
@@ -639,7 +639,7 @@ install it normally and keep both Opencode plugins registered:
 {
   "plugin": [
     "oh-my-opencode-slim",
-    "@sweetsophia/opencode-noosphere-memory@1.15.6"
+    "@sweetsophia/opencode-noosphere-memory@1.15.7"
   ]
 }
 ```
@@ -670,7 +670,7 @@ Noosphere ships a Kilo Code plugin at `kilocode-noosphere-memory/`.
 ### Quick install
 
 ```bash
-npm install -g @sweetsophia/kilocode-noosphere-memory@1.15.6
+npm install -g @sweetsophia/kilocode-noosphere-memory@1.15.7
 export KILOCODE_NOOSPHERE_API_KEY="noo_..."
 ```
 
@@ -679,7 +679,7 @@ Add the package to `~/.config/kilo/kilo.json`:
 ```json
 {
   "plugin": [
-    "@sweetsophia/kilocode-noosphere-memory@1.15.6"
+    "@sweetsophia/kilocode-noosphere-memory@1.15.7"
   ]
 }
 ```
@@ -687,7 +687,7 @@ Add the package to `~/.config/kilo/kilo.json`:
 Or install it through Kilo:
 
 ```bash
-kilo plugin @sweetsophia/kilocode-noosphere-memory@1.15.6 --global
+kilo plugin @sweetsophia/kilocode-noosphere-memory@1.15.7 --global
 ```
 
 ### Kilo Code capabilities
