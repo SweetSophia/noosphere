@@ -17,7 +17,7 @@ const DEFAULT_COMPOSE_FILE = "~/.noosphere/docker-compose.yml";
 const DEFAULT_LOG_TAIL = 80;
 const VERIFIED_INSTALLER_REF = "5664cac4055423124a6a0bd0b2953c1f6fc4e09b";
 const VERIFIED_INSTALLER_SHA256 = "aa8e8ba067e958bb3cb283d0495ce0be04b6e12fd32d209496ed9cadd1abbc56";
-const VERIFIED_BACKEND_SHA256 = "aaf57bd834862e74107d73ab68a3ff6753dc8aef4b500b9ce7ccfa4e5a205fa6";
+const VERIFIED_BACKEND_SHA256 = "ad9286d882fe658d21cf075d407a51285b540d5791232abc987fae2cd95a12a9";
 const VERIFIED_NOOSPHERE_VERSION = "1.15.6";
 const VERIFIED_INSTALLER_URL =
   `https://raw.githubusercontent.com/SweetSophia/noosphere/${VERIFIED_INSTALLER_REF}/install.sh`;
