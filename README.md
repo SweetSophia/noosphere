@@ -98,8 +98,8 @@ The launcher detects an existing installation, preserves the named PostgreSQL
 volume and its configuration, and uses the guarded stateful upgrade path. It
 never treats the database as disposable.
 
-**Audited source download for 1.15.6.** Wait for the
-[1.15.6 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.6)
+**Audited source download for 1.15.7.** Wait for the
+[1.15.7 release](https://github.com/SweetSophia/noosphere/releases/tag/v1.15.7)
 and all six installer assets before using this option. The
 [verified two-file download](docs/INSTALLATION.md#auditable-download) runs the
 launcher from an immutable commit and prompts for integrations. Its embedded

@@ -8,8 +8,8 @@ x-noosphere-image: &noosphere-image
       # Prisma only needs a syntactically valid URL while generating/building;
       # the image build never authenticates or performs database work.
       DATABASE_URL: postgresql://localhost/noosphere
-      NOOSPHERE_VERSION: ${NOOSPHERE_VERSION:-1.15.6}
-  image: noosphere-local:${NOOSPHERE_VERSION:-1.15.6}
+      NOOSPHERE_VERSION: ${NOOSPHERE_VERSION:-1.15.7}
+  image: noosphere-local:${NOOSPHERE_VERSION:-1.15.7}
 
 services:
   init:
@@ -71,7 +71,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     labels:
-      org.opencontainers.image.version: "${NOOSPHERE_VERSION:-1.15.6}"
+      org.opencontainers.image.version: "${NOOSPHERE_VERSION:-1.15.7}"
     ports:
       - "6578:3000"
     environment:
